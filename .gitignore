@@ -1,0 +1,18 @@
+# Never commit identities, firmware, dumps or logs
+*.p7b
+*.pk8
+*.pem
+*.key
+*.p12
+*.img
+*.ifs
+*.efs
+*.elf
+*.bin
+*.log
+firmware/
+private/
+mfi/
+MFI/
+.DS_Store
+build/
