@@ -74,7 +74,7 @@ One known limit: the capture stage squeezes 800 columns into 720, so fine detail
 
 ### Loading: RAM only
 
-The A6 project reports reading and writing DSP memory over PCI while the unit runs, then restoring it. That covered a few words. A whole decoder needs about 1.1 MB in BMW's layout, plus working memory, so this is a much larger step.
+The A6 project reports reading and writing DSP memory over PCI while the unit runs, then restoring it. See [DSP load and recovery](dsp-load-and-recovery.md) for the full read-save-verify-restore procedure, the risk ladder and the recovery tiers. That covered a few words. A whole decoder needs about 1.1 MB in BMW's layout, plus working memory, so this is a much larger step.
 
 Requirements before any write:
 

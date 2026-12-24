@@ -19,6 +19,7 @@ Research into native Apple CarPlay, and later a Hybrid dashboard and media scree
 
 - [Findings](docs/findings.md): evidence, routes, corrections and pinned sources
 - [Decoder port plan](docs/decoder-port-plan.md): how a High Profile decoder could reach the 3G+ video chip
+- [DSP load and recovery](docs/dsp-load-and-recovery.md): getting code onto the DSP without a way to brick the unit
 - [Research handbook](docs/handbook.md): the original project handbook, revision 1.0
 - [Adapter framing spike](spike/): a throwaway parser tested on simulated data
 
