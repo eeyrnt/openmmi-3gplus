@@ -78,7 +78,7 @@ The S5 project's own host tests were not successfully run here: our build comman
 |---|---|
 | CarPlay receiver access and transport unresolved | Transport has been reported working on K0742. Authorised identity remains unresolved |
 | Early Android Auto limits | On P1001, full-width video, reversing-camera priority and car GPS are now reported working. Sound, microphone and knob control are not finished |
-| Sources 5 and 6, MMI3G-Toolkit | The repository returned "not found" on 23 December 2026 |
+| Sources 5 and 6, MMI3G-Toolkit | The original owner/name 404s, but the toolkit is live as [active forks][toolkit] (read 24 December 2026). It dumps unit state and binaries to SD and extracts firmware images on a PC — see [Getting the firmware off the unit](../README.md#getting-the-firmware-off-the-unit) |
 | MIB2 as the main CarPlay reference | BMW CIC and the S5 project are much closer |
 
 ## 8. Biggest unknowns
@@ -100,6 +100,9 @@ The S5 project's own host tests were not successfully run here: our build comman
 | [lvalen91/CPC200-CCPA_resources][ccpa] | `e7635b81c5e383a496c2caf6145ac0821e7854f9` | MIT, with GPL-3.0 parts |
 | [rhysmorgan134/node-CarPlay][node] | `670f19eda2a0b0047a5a538b9602b263f442433a` | MIT |
 | [dommett/bmw-cic-carplay][bmwlist] | Read 23 December 2026 | See repository |
+| [nbradford/MMI3G-Toolkit][toolkit] | Read 24 December 2026 | MIT |
+| [DrGER2/MMI3GP-LAN-Setup][lan] | Read 24 December 2026 | See repository |
+| [chundla/mmi3g-wifi-sta][wifista] | Read 24 December 2026 | See repository |
 
 [s5]: https://github.com/johnsonliu51/audi-mmi3g-research
 [a6]: https://github.com/rivit98/audi-MMI-tools
@@ -109,4 +112,7 @@ The S5 project's own host tests were not successfully run here: our build comman
 [endgame]: https://github.com/rtammekivi/mmi3g-endgame
 [ccpa]: https://github.com/lvalen91/CPC200-CCPA_resources
 [node]: https://github.com/rhysmorgan134/node-CarPlay
+[toolkit]: https://github.com/nbradford/MMI3G-Toolkit
+[lan]: https://github.com/DrGER2/MMI3GP-LAN-Setup
+[wifista]: https://github.com/chundla/mmi3g-wifi-sta
 [mfi]: https://mfi.apple.com/en/who-should-join
