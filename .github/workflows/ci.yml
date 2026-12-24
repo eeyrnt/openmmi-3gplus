@@ -1,0 +1,27 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Spike self-test (USB framing parser, simulated data)
+        run: sh spike/run.sh
+
+      - name: Firmware inventory self-test (synthetic tree)
+        run: python3 tools/fw_inventory.py --self-test
+
+      - name: Build decoder harness (fetches pinned c64avc, not vendored)
+        run: sh harness/build.sh
+
+      - name: Decoder validation — quick smoke (High/CABAC, bit-exact vs FFmpeg)
+        run: python3 harness/validate.py --quick

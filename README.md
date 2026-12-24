@@ -11,6 +11,7 @@ Research into native Apple CarPlay — and later a Hybrid dashboard and custom m
 - [The goal](#the-goal)
 - [Where things stand](#where-things-stand-23-december-2026)
 - [The core blocker: H.264 profile](#the-core-blocker-h264-profile)
+- [Reproducible validation](#reproducible-validation)
 - [Getting the firmware off the unit](#getting-the-firmware-off-the-unit)
 - [The approach](#the-approach)
 - [Repository layout](#repository-layout)
@@ -48,7 +49,7 @@ Wired CarPlay over USB is, in protocol terms, usbmux/lockdown + iAP2 + CDC-NCM +
 | Can closely related hardware run it well? | Several BMW CIC owners report working CarPlay; others report hangs and call echo | Upstream reports |
 | Can a 3G+ show full-width 800×480 at ~30 fps? | Yes, on an A6 C7 with P1001, using Baseline video from Android Auto | Upstream report |
 | What blocks smooth CarPlay video? | The iPhone sends H.264 **High Profile**; the stock P1001 player accepts **Baseline only** | Upstream findings, combined here |
-| Is the High Profile decoder path even correct? | The BMW `c64avc` portable-C reference decodes 800×480 High/CABAC **bit-exact** vs FFmpeg (validated off-car) | This project, host-side |
+| Is the High Profile decoder path even correct? | The BMW `c64avc` portable-C reference decodes synthetic 800×480 High/CABAC **byte-exact** vs FFmpeg; it is **CABAC-only** (no Baseline) | This project — [harness](harness/), [validation](docs/validation.md) |
 | Does any of it work on P0614_2? | **Unknown** | No evidence found |
 
 ## The core blocker: H.264 profile
@@ -56,6 +57,28 @@ Wired CarPlay over USB is, in protocol terms, usbmux/lockdown + iAP2 + CDC-NCM +
 An iPhone's CarPlay video is **H.264 High Profile** with CABAC entropy coding (observed as `profile=100 level=30` in an S5 capture). The stock 3G+ video player (`io-media-nvidia`, the P1001 build) accepts **Baseline profile only**, up to 720×576, with no DSP scaler. High Profile data reaches the decoder but fails at video setup — which matches the RX-series logs where High Profile gets in but never renders.
 
 So the smooth-video problem reduces to: **get a High Profile decoder running on this hardware.** The DM642 video DSP is the same part BMW CIC uses, and BMW's `c64avc` is a High Profile (CABAC, I+P, no B-slices) decoder written for exactly that DSP. Its portable-C reference path has been validated off-car here (450 frames of 800×480 High/CABAC, byte-identical to FFmpeg); what is **not** proven is real-time speed on the DM642, which needs the TI emulator stage.
+
+## Reproducible validation
+
+The decoder claim is backed by a reproducible, offline harness in [`harness/`](harness/).
+It fetches `c64avc` at a pinned revision (never vendored), generates a synthetic
+H.264 fixture matrix with FFmpeg, decodes each with both `c64avc` and FFmpeg, and
+compares byte-for-byte into a JSON report.
+
+```sh
+sh harness/build.sh && python3 harness/validate.py        # full matrix
+```
+
+Latest full run (24 fixtures: static/motion/nav-scroll/scenecut × High/Baseline ×
+15/25/30 fps, 800×480): **12 High/CABAC fixtures byte-exact vs FFmpeg, 0 failures,
+12 Baseline marked unsupported** (`c64avc` has no CAVLC path). What this does and
+does not prove — and why host decode speed is **not** DM642 real-time — is in
+[docs/validation.md](docs/validation.md). The P0614_2-vs-P1001 gaps and the
+legitimate TI cycle-accurate-simulator route are in
+[docs/compatibility-matrix.md](docs/compatibility-matrix.md).
+
+CI (`.github/workflows/ci.yml`) runs the spike self-test, the firmware-inventory
+self-test, and a decoder smoke test on every push.
 
 ## Getting the firmware off the unit
 
@@ -92,8 +115,13 @@ There is no one-click "image the whole flash to SD" module; the dump modules eac
 | [docs/findings.md](docs/findings.md) | Evidence, routes, corrections and pinned upstream sources |
 | [docs/decoder-port-plan.md](docs/decoder-port-plan.md) | How a High Profile decoder could reach the 3G+ video chip |
 | [docs/dsp-load-and-recovery.md](docs/dsp-load-and-recovery.md) | Getting code onto the DSP without a way to brick the unit |
+| [docs/validation.md](docs/validation.md) | What the decoder validation has and has not proven |
+| [docs/compatibility-matrix.md](docs/compatibility-matrix.md) | P0614_2 vs P1001, unknowns marked; TI simulator route |
 | [docs/handbook.md](docs/handbook.md) | The original project handbook, revision 1.0 (redacted) |
+| [harness/](harness/) | Reproducible host-side decoder validation (fixtures + FFmpeg comparison) |
+| [tools/fw_inventory.py](tools/fw_inventory.py) | Read-only inventory of an extracted firmware dir (secrets flagged, never read) |
 | [spike/](spike/) | A throwaway USB-framing parser tested on simulated data |
+| [.github/workflows/ci.yml](.github/workflows/ci.yml) | CI: spike, inventory and decoder self-tests |
 
 ## Ground rules
 

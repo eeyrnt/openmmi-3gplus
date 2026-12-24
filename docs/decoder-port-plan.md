@@ -8,6 +8,8 @@
 
 Audi facts below come from [audi-MMI-tools](https://github.com/rivit98/audi-MMI-tools/tree/bb98d0d04b5a481b38012024b728e05312bf0fb3/docs) and describe **P1001 only**. Every one must be checked again on P0614_2.
 
+Decoder validation status is tracked in [validation.md](validation.md); the P0614_2-vs-P1001 gaps and the TI cycle-accurate-simulator route for Stage 5 are in [compatibility-matrix.md](compatibility-matrix.md).
+
 ## 1. Check first: is a port needed?
 
 The P1001 DSP firmware is reported to contain a task named `TSK_H264MP` beside its Baseline decoder. The name suggests Main Profile support, but proves nothing. The media player rejects Main and High before they reach the DSP.
@@ -97,7 +99,7 @@ Requirements before any write:
 
 The factory DSP is reported to manage 45,000 macroblocks/s with **Baseline**. High Profile costs more, so this does not prove that `c64avc` will keep up.
 
-`c64avc` does not support B-frames. Confirm that the iPhone stream has none.
+`c64avc` does not support B-frames, and decodes **CABAC/High only** — it has no CAVLC/Baseline path ([validation.md](validation.md)). Confirm the iPhone stream is High/CABAC with no B-frames.
 
 ## 6. Stages
 
@@ -138,6 +140,6 @@ If the DSP route fails, use software decoding at a lower frame rate. The S5 proj
 ## 9. Next actions
 
 1. Record a real adapter stream (stage 2).
-2. Validate `c64avc` on a computer (stage 3).
+2. Validate `c64avc` on a computer (stage 3): **done for synthetic High/CABAC** via [`harness/`](../harness/) ([validation.md](validation.md)); still needs a real capture (stage 2).
 3. Obtain P0614_2 files lawfully (stage 0).
 4. Find a spare 3G+ and a proven recovery method before stage 6.

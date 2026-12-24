@@ -10,7 +10,7 @@ The 3G+ loads its video DSP firmware from flash at every boot: `/sbin/NvElfLoade
 
 The useful half of that is a safety property:
 
-> **As long as we only ever write to volatile DSP/RAM and never to flash, a power-cycle restores the factory firmware.**
+> **As long as we only ever write to volatile DSP/RAM and never to flash, a power-cycle should restore the factory firmware.** This is inferred from the boot-load mechanism, not yet proven on P0614_2; Stage R1 proves it before anything relies on it.
 
 So the whole early programme rests on one rule: **touch nothing persistent.** No writes to `/etc`, no re-flash, no SD image edit. If a live write hangs the DSP or the unit, recovery is a reboot and the stock image returns clean from flash.
 

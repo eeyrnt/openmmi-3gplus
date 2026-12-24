@@ -16,3 +16,7 @@ mfi/
 MFI/
 .DS_Store
 build/
+# generated validation artifacts (reports/*.json are kept as evidence)
+*.nv12
+*.h264
+__pycache__/
