@@ -12,7 +12,7 @@ The useful half of that is a safety property:
 
 > **As long as we only ever write to volatile DSP/RAM and never to flash, a power-cycle should restore the factory firmware.** This is inferred from the boot-load mechanism, not yet proven on P0614_2; Stage R1 proves it before anything relies on it.
 
-So the whole early programme rests on one rule: **touch nothing persistent.** No writes to `/etc`, no re-flash, no SD image edit. If a live write hangs the DSP or the unit, recovery is a reboot and the stock image returns clean from flash.
+So the whole early programme rests on one rule: **touch nothing persistent.** No writes to `/etc`, no re-flash, no SD image edit. If a live write hangs the DSP or the unit, recovery should be a reboot, with the stock image reloaded from flash. One exception to "nothing persistent": when a program crashes, the factory dumper itself writes a crash file to `/HBpersistence/core` on flash [Confirmed, P1001]. For testing in the car, see [car-test-risk-assessment.md](car-test-risk-assessment.md).
 
 This guarantee is only as good as its proof. Before relying on it (Stage R1 below), we deliberately scribble on a known, unused DSP word, power-cycle, and confirm it reads back at its factory value. Until that passes on P0614_2, assume nothing.
 

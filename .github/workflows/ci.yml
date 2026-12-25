@@ -12,7 +12,13 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install ffmpeg
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg mksh
+
+      - name: Copy-only card self-test (fake unit, restricted commands)
+        run: python3 tools/car_card.py --self-test
+
+      - name: Factory decoder test clips (built and read back)
+        run: python3 tools/make_test_clips.py --seconds 2
 
       - name: Spike self-test (USB framing parser, simulated data)
         run: sh spike/run.sh

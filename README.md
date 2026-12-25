@@ -105,7 +105,7 @@ There is no one-click "image the whole flash to SD" module; the dump modules eac
 ## The approach
 
 1. **Decoder** — wrap the BMW `c64avc` High Profile core in a new Audi-specific layer. See [decoder-port-plan.md](docs/decoder-port-plan.md).
-2. **Getting code onto the DSP safely** — the 3G+ reloads its DSP firmware from flash at every boot, so as long as nothing persistent is written, a power-cycle always restores the factory image. The load/restore discipline, a risk ladder (L0–L4) and a recovery ladder (Tier 0–3) are in [dsp-load-and-recovery.md](docs/dsp-load-and-recovery.md).
+2. **Getting code onto the DSP safely** — the 3G+ reloads its DSP firmware from flash at every boot, so as long as nothing persistent is written, a power-cycle should restore the factory image (not yet proven on P0614_2). The load/restore discipline, a risk ladder (L0–L4) and a recovery ladder (Tier 0–3) are in [dsp-load-and-recovery.md](docs/dsp-load-and-recovery.md).
 3. **Authentication** — out of scope for this repository; no accessory identity is supplied, requested, or linked here (see [Ground rules](#ground-rules)).
 
 ## Repository layout
@@ -114,7 +114,10 @@ There is no one-click "image the whole flash to SD" module; the dump modules eac
 |---|---|
 | [docs/findings.md](docs/findings.md) | Evidence, routes, corrections and pinned upstream sources |
 | [docs/decoder-port-plan.md](docs/decoder-port-plan.md) | How a High Profile decoder could reach the 3G+ video chip |
-| [docs/dsp-load-and-recovery.md](docs/dsp-load-and-recovery.md) | Getting code onto the DSP without a way to brick the unit |
+| [docs/dsp-load-and-recovery.md](docs/dsp-load-and-recovery.md) | Getting code onto the DSP while writing nothing persistent |
+| [docs/car-test-risk-assessment.md](docs/car-test-risk-assessment.md) | Risks, failsafe and go/no-go gates for testing in a car |
+| [card/](card/), [tools/car_card.py](tools/car_card.py) | Copy-only SD card for the decoder files: build, check, verify (not yet run on a car) |
+| [tools/make_test_clips.py](tools/make_test_clips.py) | Six clips that show which H.264 features the factory decoder accepts |
 | [docs/validation.md](docs/validation.md) | What the decoder validation has and has not proven |
 | [docs/compatibility-matrix.md](docs/compatibility-matrix.md) | P0614_2 vs P1001, unknowns marked; TI simulator route |
 | [docs/handbook.md](docs/handbook.md) | The original project handbook, revision 1.0 (redacted) |
