@@ -1,0 +1,58 @@
+#!/bin/sh
+# Build and run every cpl host test. Finishes in a few seconds.
+#
+#   - iap2_auth: pure, no dependencies.
+#   - mfi_local: needs OpenSSL for the host build. Point at it with OPENSSL_DIR
+#     if it is not at the Homebrew default. The signer is the same as BMW's
+#     mbed TLS one; only the host build links OpenSSL (see mfi_local.h).
+#
+# The mfi test uses a THROWAWAY P-256 identity generated below, never a real
+# Apple identity. The temp files live in a scratch dir and are removed.
+set -eu
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+CC=${CC:-cc}
+CFLAGS="-O2 -std=gnu99 -Wall -Wextra"
+OUT=$(mktemp -d)
+trap 'rm -rf "$OUT"' EXIT
+
+# 1. iap2_auth
+"$CC" $CFLAGS "$HERE/iap2_wire.c" "$HERE/iap2_auth.c" "$HERE/test_iap2_auth.c" -o "$OUT/t_auth"
+
+# 1b. iap2 link packet
+"$CC" $CFLAGS "$HERE/iap2_wire.c" "$HERE/iap2_auth.c" "$HERE/iap2_link_packet.c" "$HERE/test_iap2_link_packet.c" -o "$OUT/t_link"
+
+# 1c. iap2 link engine
+"$CC" $CFLAGS "$HERE/iap2_wire.c" "$HERE/iap2_auth.c" "$HERE/iap2_link_packet.c" "$HERE/iap2_link.c" "$HERE/test_iap2_link.c" -o "$OUT/t_engine"
+"$OUT/t_engine"
+"$OUT/t_link"
+"$OUT/t_auth"
+
+# 2. mfi_local (OpenSSL)
+OSSL=${OPENSSL_DIR:-/opt/homebrew/opt/openssl@3}
+if [ ! -f "$OSSL/include/openssl/evp.h" ]; then
+    echo "mfi_local: OpenSSL headers not found under $OSSL" >&2
+    echo "set OPENSSL_DIR to an OpenSSL 3 install (brew install openssl@3)" >&2
+    exit 1
+fi
+
+# A matching identity, and a mismatched one (key from a second keypair).
+gen() {   # gen <dir>: a fresh identity.pk8 + self-signed certificate.p7b
+    mkdir -p "$1"
+    openssl ecparam -name prime256v1 -genkey -noout -out "$1/key.pem" 2>/dev/null
+    openssl pkcs8 -topk8 -nocrypt -in "$1/key.pem" -outform DER -out "$1/identity.pk8" 2>/dev/null
+    openssl req -new -x509 -key "$1/key.pem" -subj /CN=throwaway -days 1 \
+        -outform DER -out "$1/certificate.p7b" 2>/dev/null
+}
+gen "$OUT/good"
+gen "$OUT/other"
+# Mismatch: good key, other's certificate.
+mkdir -p "$OUT/bad"
+cp "$OUT/good/identity.pk8" "$OUT/bad/identity.pk8"
+cp "$OUT/other/certificate.p7b" "$OUT/bad/certificate.p7b"
+
+"$CC" $CFLAGS -I"$OSSL/include" "$HERE/mfi_local.c" "$HERE/test_mfi_local.c" \
+    -L"$OSSL/lib" -lcrypto -o "$OUT/t_mfi"
+"$OUT/t_mfi" "$OUT/good" "$OUT/bad"
+
+echo "all cpl tests passed"

@@ -2,6 +2,9 @@
 *.p7b
 *.pk8
 *.pem
+*.crt
+*.cer
+*.der
 *.key
 *.p12
 *.img
@@ -14,9 +17,13 @@ firmware/
 private/
 mfi/
 MFI/
+cpl/identity/
 .DS_Store
 build/
 # generated validation artifacts (reports/*.json are kept as evidence)
 *.nv12
 *.h264
 __pycache__/
+
+# car model used with its maker's permission; kept out of the public repo
+prototype/a6-model.js
