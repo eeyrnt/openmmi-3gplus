@@ -51,7 +51,9 @@ supply, request, or extract one.
 | [`iap2_auth.h`](iap2_auth.h), [`iap2_auth.c`](iap2_auth.c) | iAP2 MFi authentication: builds the 0xAA01 certificate frame and the 0xAA03 signed-challenge frame (each a single parameter), signing through the interface |
 | [`iap2_link_packet.h`](iap2_link_packet.h), [`iap2_link_packet.c`](iap2_link_packet.c) | iAP2 link packet + SYN handshake codec: the `FF 5A` packet with its two checksums that carries CSM frames, and the negotiation payload |
 | [`iap2_link.h`](iap2_link.h), [`iap2_link.c`](iap2_link.c) | The link driving engine: a pure bytes-in/bytes-out state machine — marker, SYN/ACK bring-up, send window, cumulative acks, retransmit, and in-order session delivery |
-| [`test_iap2_auth.c`](test_iap2_auth.c), [`test_iap2_link_packet.c`](test_iap2_link_packet.c), [`test_iap2_link.c`](test_iap2_link.c), [`test_mfi_local.c`](test_mfi_local.c) | Host self-tests, no real identity: the message codec + AA01/AA02/AA03 flow; the link packet + SYN round-trip; two engines in loopback bringing the link up and passing a real cert frame across it; and a full load → sign → verify with a throwaway key |
+| [`iap2_messages.h`](iap2_messages.h), [`iap2_messages.c`](iap2_messages.c) | Wired CarPlay control-session messages: builds 0x1D01 identification, 0x4301 CarPlay-start and the post-auth Start\*Updates subscriptions, parses 0x4300 availability |
+| [`iap2_client.h`](iap2_client.h), [`iap2_client.c`](iap2_client.c) | Control-session driver: sends identification, runs the MFi auth handshake (via iap2_auth), requests CarPlay start when the phone reports it available, and emits the post-auth subscription frames |
+| | [`test_iap2_auth.c`](test_iap2_auth.c), [`test_iap2_link_packet.c`](test_iap2_link_packet.c), [`test_iap2_link.c`](test_iap2_link.c), [`test_iap2_client.c`](test_iap2_client.c), [`test_mfi_local.c`](test_mfi_local.c) | Host self-tests, no real identity: the message codec + AA01/AA02/AA03 flow; the link packet + SYN round-trip; two engines in loopback bringing the link up and passing a real cert frame across it; a scripted phone driving the whole control-session handshake (identification, MFi auth, CarPlay start); and a full load → sign → verify with a throwaway key |
 | [`test.sh`](test.sh) | Builds and runs both tests (generates a throwaway key for the signer test) |
 
 ## Build and test (host)
@@ -70,10 +72,12 @@ if it is not at the Homebrew default). The iAP2 test needs only a C compiler.
   authentication frames (certificate + signed challenge); the iAP2 link packet
   format and SYN handshake codec; and the link **driving engine**, tested with
   two engines in loopback bringing the link up and passing a real certificate
-  frame across it in order (internal correctness).
+  frame across it in order; and the control-session handshake end to end —
+  identification, the MFi cert/challenge exchange, CarPlay start-session, and
+  the post-auth Start\*Updates subscriptions (internal correctness).
 - **Not done:** the on-car mbed TLS build of the signer; the USB glue that pumps
   the engine's bytes over the wire (usbmux/lockdown pairing); the CDC-NCM/IPv6
-  network; AirPlay; and joining the
+  network the start-session advertises; the AirPlay receiver; and joining the
   [validated video decoder](../docs/validation.md#real-carplay-recording) to it.
 - **Not checked against a real iAP2 capture yet**, so nothing here is called
   conformant. The codec, auth frames, packet format and engine follow BMW's

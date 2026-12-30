@@ -62,6 +62,45 @@ void iap2_put_bytes(struct iap2_buf *b, uint16_t id, const uint8_t *data, size_t
 	if (p && len) memcpy(p, data, len);
 }
 
+void iap2_put_void(struct iap2_buf *b, uint16_t id) { put_param(b, id, 0); }
+
+void iap2_put_u32(struct iap2_buf *b, uint16_t id, uint32_t value)
+{
+	uint8_t *p = put_param(b, id, 4);
+	if (p) { wr16(p, (unsigned)(value >> 16)); wr16(p + 2, (unsigned)(value & 0xFFFF)); }
+}
+
+void iap2_put_string(struct iap2_buf *b, uint16_t id, const char *text)
+{
+	size_t len = strlen(text) + 1;
+	uint8_t *p = put_param(b, id, len);
+	if (p) memcpy(p, text, len);
+}
+
+void iap2_put_u16_list(struct iap2_buf *b, uint16_t id, const uint16_t *values, size_t count)
+{
+	uint8_t *p = put_param(b, id, count * 2);
+	size_t i;
+	for (i = 0; p && i < count; i++)
+		wr16(p + i * 2, values[i]);
+}
+
+size_t iap2_group_begin(struct iap2_buf *b, uint16_t id)
+{
+	size_t mark = b->len;
+	put_param(b, id, 0);
+	return mark;
+}
+
+void iap2_group_end(struct iap2_buf *b, size_t mark)
+{
+	size_t total;
+	if (b->failed) return;
+	total = b->len - mark;
+	if (total > IAP2_CSM_MAX_FRAME_BYTES) { b->failed = 1; return; }
+	wr16(b->data + mark, (unsigned)total);
+}
+
 int iap2_param_next(const uint8_t *body, size_t len, size_t *offset, struct iap2_param *out)
 {
 	size_t at = *offset, total;
@@ -111,6 +150,14 @@ int iap2_param_u16(const struct iap2_param *p, uint16_t *value)
 {
 	if (p->len != 2) return -1;
 	*value = (uint16_t)rd16(p->data);
+	return 0;
+}
+
+int iap2_param_string(const struct iap2_param *p, char *out, size_t out_size)
+{
+	if (p->len == 0 || p->data[p->len - 1] != 0 || p->len > out_size)
+		return -1;
+	memcpy(out, p->data, p->len);
 	return 0;
 }
 

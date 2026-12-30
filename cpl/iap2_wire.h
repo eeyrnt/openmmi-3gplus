@@ -36,9 +36,19 @@ void iap2_buf_init(struct iap2_buf *b);
 void iap2_buf_free(struct iap2_buf *b);
 
 /* Each appends one parameter, in call order. */
+void iap2_put_void(struct iap2_buf *b, uint16_t id);
 void iap2_put_u8(struct iap2_buf *b, uint16_t id, uint8_t value);
 void iap2_put_u16(struct iap2_buf *b, uint16_t id, uint16_t value);
+void iap2_put_u32(struct iap2_buf *b, uint16_t id, uint32_t value);
 void iap2_put_bytes(struct iap2_buf *b, uint16_t id, const uint8_t *data, size_t len);
+/* UTF-8 text followed by one NUL. */
+void iap2_put_string(struct iap2_buf *b, uint16_t id, const char *text);
+/* Array of big-endian u16, no count prefix. */
+void iap2_put_u16_list(struct iap2_buf *b, uint16_t id, const uint16_t *values, size_t count);
+/* A group parameter whose payload is itself a parameter list; the returned
+ * mark goes to iap2_group_end, which patches the length. Groups nest. */
+size_t iap2_group_begin(struct iap2_buf *b, uint16_t id);
+void iap2_group_end(struct iap2_buf *b, size_t mark);
 
 /* One decoded parameter; `data` points into the body it was parsed from. */
 struct iap2_param {
@@ -56,6 +66,8 @@ int iap2_params_validate(const uint8_t *body, size_t len);
 int iap2_param_find(const uint8_t *body, size_t len, uint16_t id, struct iap2_param *out);
 int iap2_param_u8(const struct iap2_param *p, uint8_t *value);
 int iap2_param_u16(const struct iap2_param *p, uint16_t *value);
+/* Copies a NUL-terminated string parameter. -1 if it lacks the terminator or does not fit. */
+int iap2_param_string(const struct iap2_param *p, char *out, size_t out_size);
 
 /* Encodes a complete frame into a malloc'd buffer. NULL if the body exceeds
  * 65529 bytes or on allocation failure. */
