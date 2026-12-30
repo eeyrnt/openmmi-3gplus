@@ -1,8 +1,36 @@
 # Backing up the unit and recovering it ourselves
 
-**Status:** 25 December 2026. The backup card is built and passes on a simulated unit. It has not run on a car. The restore steps have been proven by someone else on a 3G High, **not** on a 3G+ and not by us.
+**Status:** Updated 31 December 2026. The backup card has now **run on the car**
+(30 December): a full 128 MB flash image was captured and verified — both reads
+matched and both boot images are complete — and is held offline, never committed.
+The dump showed **no onboard Apple authentication chip**. The **restore** steps
+below are still unproven on a 3G+ (shown only on a 3G High, not by us), so a
+backup is still not by itself a failsafe.
 
 Labels: **Confirmed** (reported upstream on the unit named), **Inferred** (our reasoning), **Unknown**.
+
+## SD card: slot, timing and troubleshooting
+
+Field notes from the 30 December run and from preparing the probe card afterward.
+
+- **Slot:** use the **top SD slot (SD1)**. The boot-time script launcher
+  (`proc_scriptlauncher`) runs the card's launcher from it; the lower slot and the
+  glovebox reader are not the boot-run path.
+- **Timing:** boot the MMI **fully** (~3 min) and only *then* insert the card. A
+  card already in at startup does not run.
+- **Card:** a quality Class-10 SDHC (≤32 GB), **FAT32**, and **empty**. `run.sh`
+  early-exits if a previous capture (`mmi-copy` / `mmi-backup` / `mmi-fs`) is still
+  on the card, so reusing a card means wiping it first.
+- **macOS gotcha (clearing a used card):** files the MMI wrote come back with the
+  `uchg` (user-immutable) flag, so `rm` fails with "Operation not permitted".
+  Clear it first — `chflags -R nouchg <dir>` — or relocate with `mv` rather than
+  deleting.
+- **The iPhone only charges on the AMI port** with stock firmware and shows no
+  Trust prompt. That is expected: stock speaks the legacy iPod/iAP protocol, not
+  usbmux. Whether the AMI→USB path enumerates the iPhone as USB **data** at all is
+  the first thing to settle back at the car; the read-only probe card
+  [`card/usbprobe.sh`](../card/usbprobe.sh) answers it (look for Apple VID
+  `0x05ac`).
 
 ## Short answer
 

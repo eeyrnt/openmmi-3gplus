@@ -3,6 +3,8 @@
 
   car_card.py build [DIR]          decoder files card (default build/card-copy)
   car_card.py build-backup [DIR]   the same files, then a full flash backup (default build/card-backup)
+  car_card.py build-full [DIR]     files, then a full filesystem extraction, then a flash backup (default build/card-full)
+  car_card.py build-probe [DIR]    files, then a read-only USB enumeration probe (default build/card-probe)
   car_card.py check DIR            before the car: is this card safe to insert?
   car_card.py verify DIR           after the car: did everything arrive intact?
   car_card.py --self-test          run the cards against a fake unit
@@ -66,13 +68,20 @@ def encode(data):
     return bytes(out)
 
 
-def build(dest, backup=False):
+def build(dest, backup=False, full=False, probe=False):
     os.makedirs(dest, exist_ok=True)
     if os.listdir(dest):
         sys.exit(f"{dest} is not empty; use a new folder")
     with open(os.path.join(dest, "copie_scr.sh"), "wb") as f:
         f.write(encode(read(os.path.join(SRC, "launcher.sh"))))
-    for name in ("run.sh", "backup.sh")[:2 if backup else 1]:
+    scripts = ["run.sh"]
+    if full:
+        scripts.append("extract.sh")  # whole filesystem, runs after the named-file copy
+    if backup:
+        scripts.append("backup.sh")   # raw flash, runs last
+    if probe:
+        scripts.append("usbprobe.sh") # read-only USB enumeration, phone attached
+    for name in scripts:
         shutil.copyfile(os.path.join(SRC, name), os.path.join(dest, name))
     print(f"built {dest}")
 
@@ -91,13 +100,15 @@ def problems(card):
     if "copie_scr.sh" in top or "run.sh" in top:
         for name, want in (("copie_scr.sh", encode(read(os.path.join(SRC, "launcher.sh")))),
                            ("run.sh", read(os.path.join(SRC, "run.sh"))),
-                           ("backup.sh", read(os.path.join(SRC, "backup.sh")))):
+                           ("extract.sh", read(os.path.join(SRC, "extract.sh"))),
+                           ("backup.sh", read(os.path.join(SRC, "backup.sh"))),
+                           ("usbprobe.sh", read(os.path.join(SRC, "usbprobe.sh")))):
             path = os.path.join(card, name)
-            if name == "backup.sh" and not os.path.exists(path):
-                continue  # the small card has no backup
+            if name in ("extract.sh", "backup.sh", "usbprobe.sh") and not os.path.exists(path):
+                continue  # only the full / backup cards carry these
             if not os.path.isfile(path) or read(path) != want:
                 found.append(f"{name} is missing or is not the reviewed version")
-        for old in ("mmi-copy", "mmi-backup"):
+        for old in ("mmi-copy", "mmi-backup", "mmi-fs"):
             if old in top:
                 found.append(f"{old} already exists; use an empty card")
         if clips:
@@ -179,6 +190,14 @@ def compare(out):
 
 def verify(card):
     ok = verify_copy(card)
+    fs = os.path.join(card, "mmi-fs")
+    if os.path.exists(os.path.join(card, "extract.sh")) or os.path.isdir(fs):
+        done = os.path.join(fs, "DONE.txt")
+        fsok = os.path.isfile(done) and "failed=0" in read(done).decode()
+        print(("OK    full filesystem: " if fsok else "FAIL  full filesystem: ")
+              + (read(done).decode().strip() if os.path.isfile(done) else "no DONE.txt"))
+        print("      PRIVATE: holds VIN, keys, Wi-Fi and phone data. Keep offline; never publish.")
+        ok = fsok and ok
     if os.path.exists(os.path.join(card, "backup.sh")) or os.path.isdir(os.path.join(card, "mmi-backup")):
         ok = verify_backup(os.path.join(card, "mmi-backup")) and ok
     return ok
@@ -209,7 +228,10 @@ def verify_copy(card):
     ok = "failed=0" in summary and "copied=0 " not in summary
     manifest = os.path.join(out, "manifest.txt")
     for line in read(manifest).decode().splitlines() if os.path.isfile(manifest) else []:
-        crc, size, src, name = line.split()
+        parts = line.split()
+        if len(parts) < 4:  # unit cksum adds a "STDIN" token: CRC SIZE [STDIN] SRC NAME
+            continue
+        crc, size, src, name = parts[0], parts[1], parts[-2], parts[-1]
         with open(os.path.join(out, name), "rb") as f:
             got = subprocess.run(["cksum"], stdin=f, capture_output=True, text=True).stdout.split()
         good = got[:2] == [crc, size]
@@ -234,6 +256,10 @@ def self_test():
             files = {
                 "etc/NvDspCodecs.elf": os.urandom(300000),
                 "mnt/efs-system/sbin/io-media-nvidia": os.urandom(200000),  # fallback path
+                "mnt/efs-persist/vin": b"SECRETVIN",      # flash partition extract DOES copy
+                "mnt/efs-extended/data.bin": b"ext\n",
+                "mnt/hmisql/hmi.db": b"hmi\n",
+                "mnt/phonedb/pb.db": b"pb\n",
                 "etc/iom.cfg": b"cfg\n",
                 "etc/pci-3g_9411.cfg": b"",
                 "dev/shmem/sw_trainname.txt": b"HN+R_EU_AU_TEST\n",
@@ -363,6 +389,23 @@ def self_test():
             assert not verify(full)
             damage("DONE.txt", 0, b"reads=2 failed=1")
             assert not verify(full)
+
+            # full card: copy, then raw flash backup, then flash-partition copy
+            allf = os.path.join(unit, "mnt", "sdcard25t12")
+            build(allf, backup=True, full=True)
+            assert check(allf)
+            before = snapshot(allf)
+            assert insert(allf).returncode == 0 and snapshot(allf) == before, "the unit was changed"
+            fs = os.path.join(allf, "mmi-fs")
+            assert "failed=0" in read(os.path.join(fs, "DONE.txt")).decode()
+            # the partition copy DELIBERATELY captures private data (unlike the copy card)
+            assert read(os.path.join(fs, "efs-persist", "vin")) == b"SECRETVIN"
+            assert os.path.isfile(os.path.join(fs, "efs-system", "sbin", "io-media-nvidia"))
+            assert os.path.isfile(os.path.join(fs, "hmisql", "hmi.db"))
+            assert os.path.exists(os.path.join(allf, "mmi-copy", "DONE.txt"))    # copy ran first
+            assert os.path.exists(os.path.join(allf, "mmi-backup", "DONE.txt"))  # flash ran before extract
+            assert not check(allf)  # a used card is refused
+
             # does nothing on another MMI variant
             os.remove(os.path.join(unit, "etc", "pci-3g_9411.cfg"))
             other = os.path.join(unit, "mnt", "sdcard30t12")
@@ -383,6 +426,10 @@ if __name__ == "__main__":
         build(a[1] if len(a) == 2 else os.path.join(HERE, "..", "build", "card-copy"))
     elif a[:1] == ["build-backup"] and len(a) <= 2:
         build(a[1] if len(a) == 2 else os.path.join(HERE, "..", "build", "card-backup"), backup=True)
+    elif a[:1] == ["build-full"] and len(a) <= 2:
+        build(a[1] if len(a) == 2 else os.path.join(HERE, "..", "build", "card-full"), backup=True, full=True)
+    elif a[:1] == ["build-probe"] and len(a) <= 2:
+        build(a[1] if len(a) == 2 else os.path.join(HERE, "..", "build", "card-probe"), probe=True)
     elif len(a) == 2 and a[0] in ("check", "verify"):
         sys.exit(0 if {"check": check, "verify": verify}[a[0]](a[1]) else 1)
     else:

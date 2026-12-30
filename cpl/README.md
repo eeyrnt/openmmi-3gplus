@@ -54,7 +54,15 @@ supply, request, or extract one.
 | [`iap2_messages.h`](iap2_messages.h), [`iap2_messages.c`](iap2_messages.c) | Wired CarPlay control-session messages: builds 0x1D01 identification, 0x4301 CarPlay-start and the post-auth Start\*Updates subscriptions, parses 0x4300 availability |
 | [`iap2_client.h`](iap2_client.h), [`iap2_client.c`](iap2_client.c) | Control-session driver: sends identification, runs the MFi auth handshake (via iap2_auth), requests CarPlay start when the phone reports it available, and emits the post-auth subscription frames |
 | [`iap2_accessory.h`](iap2_accessory.h), [`iap2_accessory.c`](iap2_accessory.c) | The whole accessory as one driven unit: the link engine carrying the control session with the driver on top. Bytes in, bytes out — the transport seam for the on-car USB loop |
-| | [`test_iap2_auth.c`](test_iap2_auth.c), [`test_iap2_link_packet.c`](test_iap2_link_packet.c), [`test_iap2_link.c`](test_iap2_link.c), [`test_iap2_client.c`](test_iap2_client.c), [`test_iap2_accessory.c`](test_iap2_accessory.c), [`test_mfi_local.c`](test_mfi_local.c) | Host self-tests, no real identity: the message codec + AA01/AA02/AA03 flow; the link packet + SYN round-trip; two engines in loopback passing a real cert frame; a scripted phone driving the control-session handshake; the **whole stack end to end** (accessory ↔ scripted phone over real link engines: link-up → identify → MFi auth → CarPlay-start → subscriptions); and a full load → sign → verify with a throwaway key |
+| [`ncm.h`](ncm.h), [`ncm.c`](ncm.c) | CDC-NCM 1.0 framing codec for CarPlay's AirPlay IP link: builds and parses NTB16 transfer blocks (NTH16 + NDP16 tables). Pure codec, host-tested; the on-car link layer moves the blocks over the phone's NCM bulk pipes. The stock firmware has no NCM class driver, so this lives in user space |
+| [`usbmux_frame.h`](usbmux_frame.h), [`usbmux_frame.c`](usbmux_frame.c) | usbmux wire framing: the mux packet header (v1/v2) and the TCP-lite header that carry connections to the phone's services. Pure codec, host-tested; the on-car usbmux connection manager (reader thread, SYN/ACK, windows) builds on it |
+| [`lockdown_frame.h`](lockdown_frame.h), [`lockdown_frame.c`](lockdown_frame.c) | lockdown message framing: the 4-byte big-endian length prefix around each plist (QueryType / Pair / StartSession / StartService), before and after the TLS upgrade. Pure codec, host-tested; the plist content, pairing and TLS are the layers above it |
+| [`lockdown_plist.h`](lockdown_plist.h), [`lockdown_plist.c`](lockdown_plist.c) | lockdown plist content: builds the QueryType / StartSession / StartService XML requests and reads reply fields (Type, Port, EnableSessionSSL…) with a bounded XML scan. Host-tested; a binary-plist reply is flagged, not guessed. Pairing crypto and the TLS upgrade are still above it |
+| [`lockdown_client.h`](lockdown_client.h), [`lockdown_client.c`](lockdown_client.c) | lockdown client state machine: drives QueryType → StartSession → (TLS on EnableSessionSSL) → StartService over a byte-transport seam and returns the carkit service port. Pairing and TLS are caller hooks. Host-tested with a mock stream (happy / no-SSL / Error / TLS-demanded-but-absent) |
+| [`usbmux_conn.h`](usbmux_conn.h), [`usbmux_conn.c`](usbmux_conn.c) | usbmux TCP-over-USB **connection manager**: the full state machine — version handshake, SETUP, SYN/SYN-ACK connect, single-outstanding-segment data, FIN/RST close — over a `write_all`+feed seam, codec inlined (16-byte mux header, TCP-lite). Faithful port of the DiPlay `mmi_mux_session`. Host-tested (handshake, data both ways, close, RST, guards) |
+| [`lockdown_mux.h`](lockdown_mux.h), [`lockdown_mux.c`](lockdown_mux.c) | Adapter that runs `lockdown_client` over `usbmux_conn`: opens port 62078 and bridges lockdown's blocking read/write to the manager's feed/drain + USB-pump model. Host-tested against a mock device |
+| [`lockdown_pair_record.h`](lockdown_pair_record.h), [`lockdown_pair_record.c`](lockdown_pair_record.c) | Generates the RSA/X.509 **lockdown pair record** (root + host + device certs, HostID) from the iPhone's DevicePublicKey, OpenSSL-backed (port of the DiPlay `r8_pair.h` `r8_generate`). Host-tested: the chain verifies, the device leaf carries the phone's key, the root is a CA |
+| | [`test_iap2_auth.c`](test_iap2_auth.c), [`test_iap2_link_packet.c`](test_iap2_link_packet.c), [`test_iap2_link.c`](test_iap2_link.c), [`test_iap2_client.c`](test_iap2_client.c), [`test_iap2_accessory.c`](test_iap2_accessory.c), [`test_usbmux_conn.c`](test_usbmux_conn.c), [`test_lockdown_mux.c`](test_lockdown_mux.c), [`test_lockdown_pair_record.c`](test_lockdown_pair_record.c), [`test_mfi_local.c`](test_mfi_local.c) | Host self-tests, no real identity: the message codec + AA01/AA02/AA03 flow; the link packet + SYN round-trip; two engines in loopback passing a real cert frame; a scripted phone driving the control-session handshake; the **whole stack end to end** (accessory ↔ scripted phone over real link engines: link-up → identify → MFi auth → CarPlay-start → subscriptions); and a full load → sign → verify with a throwaway key |
 | [`test.sh`](test.sh) | Builds and runs every test (generates a throwaway key for the signer test) |
 
 ## Build and test (host)
@@ -77,7 +85,26 @@ if it is not at the Homebrew default). The iAP2 test needs only a C compiler.
   identification, the MFi cert/challenge exchange, CarPlay start-session, and
   the post-auth Start\*Updates subscriptions; and the **whole stack integrated**
   (`iap2_accessory`), run end to end against a scripted phone over real link
-  engines — link bring-up through subscriptions (internal correctness).
+  engines — link bring-up through subscriptions (internal correctness); and the
+  **CDC-NCM 1.0 framing codec** (`ncm.c`): NTB16 build and parse, host-tested
+  with single- and multi-frame round-trips; and the **usbmux framing codec**
+  (`usbmux_frame.c`): the mux packet and TCP-lite headers, host-tested round-trips;
+  and the **lockdown framing codec** (`lockdown_frame.c`): the length-prefixed
+  plist envelope, host-tested with partial-buffer and back-to-back framing; and
+  the **lockdown plist content** (`lockdown_plist.c`): the QueryType /
+  StartSession / StartService request builders and the XML reply-field
+  extractors, host-tested (with a binary-plist guard); and the **lockdown
+  client** (`lockdown_client.c`): the handshake state machine that ties the
+  framing and plist layers into one sequence and returns the carkit port, with
+  pairing and TLS as seams, host-tested over a mock stream; and the **usbmux
+  connection manager** (`usbmux_conn.c`): the full TCP-over-USB state machine
+  (version handshake, SETUP, SYN/SYN-ACK, single-outstanding-segment data,
+  FIN/RST close) over a feed/drain seam, a faithful port of the DiPlay
+  `mmi_mux_session`, host-tested; the **lockdown-over-mux adapter**
+  (`lockdown_mux.c`) that runs `lockdown_client` over it, host-tested against a
+  mock device; and the **lockdown pair record** (`lockdown_pair_record.c`): the
+  RSA/X.509 root+host+device certs generated from the iPhone's DevicePublicKey
+  (OpenSSL port of the DiPlay `r8_pair.h`), host-tested so the chain verifies.
 - **Software stack is complete off-car.** What is left is on-car glue (below),
   which cannot be built-and-tested without the unit.
 - **Not checked against a real iAP2 capture yet**, so nothing here is called
@@ -89,30 +116,63 @@ if it is not at the Homebrew default). The iAP2 test needs only a C compiler.
 The pieces above run end to end in `test_iap2_accessory` with no hardware.
 What remains is strictly on-car and is out of reach of a host test:
 
-1. **USB transport backend.** The accessory API *is* the transport seam — wire
-   it to the iAP2 USB bulk endpoint on the unit:
+1. **USB transport stack.** Wired CarPlay on this class of unit is layered (as
+   BMW CIC's `cicplay.c` shows): the unit is the USB **host**; it finds the
+   iPhone, switches it to its CarPlay configuration (Apple vendor request
+   `SET_MODE` 0x52, index 4), then speaks **usbmux** over the bulk endpoints,
+   does **lockdown** pairing (the "Trust" prompt, RSA keys) and opens
+   **com.apple.carkit.service** over TLS. The iAP2 wired link — the whole
+   `cpl_accessory` stack — then runs **over that carkit byte-stream**, not over
+   a raw bulk endpoint:
 
    ```c
+   /* stream = the carkit service stream obtained via usbmux + lockdown */
    cpl_accessory_start(a, now_ms());
    for (;;) {
        uint8_t in[4096]; size_t n;
-       int r = read(usb_fd, in, sizeof in);          /* iAP2 bulk OUT */
+       int r = stream_read(stream, in, sizeof in);
        if (r > 0) cpl_accessory_feed(a, in, (size_t)r, now_ms());
        const uint8_t *out = cpl_accessory_take_output(a, &n);
-       if (out && n) write(usb_fd, out, n);            /* iAP2 bulk IN */
+       if (out && n) stream_write(stream, out, n);
        cpl_accessory_advance_time(a, now_ms());
        if (cpl_accessory_link_dead(a)) break;
    }
    ```
 
-   Plus the QNX USB device-mode descriptors that make the unit enumerate to the
-   phone as an iAP2 + CarPlay interface (the config's `usb_interface` is the
-   number identification advertises), and the on-car mbed TLS build of the
-   signer in place of the OpenSSL host build.
+   Host-tested framing layers are in place: [`usbmux_frame.c`](usbmux_frame.c)
+   (the mux / TCP-lite wire format), [`lockdown_frame.c`](lockdown_frame.c) (the
+   length-prefixed plist envelope) and [`ncm.c`](ncm.c) (the NCM link below).
+   The lockdown plist content ([`lockdown_plist.c`](lockdown_plist.c)) and the
+   full lockdown handshake ([`lockdown_client.c`](lockdown_client.c)) are
+   host-tested too, so the handshake software is assembled; its `pair` and
+   `start_tls` hooks are where the crypto plugs in.
+
+   The usbmux connection manager is now host-tested ([`usbmux_conn.c`](usbmux_conn.c)),
+   driven over USB by the [`lockdown_mux.c`](lockdown_mux.c) adapter; and the
+   lockdown pair-record crypto is host-tested too ([`lockdown_pair_record.c`](lockdown_pair_record.c)).
+   What genuinely still needs the car (not host-testable as a pure codec): the
+   QNX `io-usb` host open + CarPlay mode-switch and the real bulk reads that feed
+   the manager; the **TLS** behind `start_tls`; wrapping the pair record into the
+   lockdown Pair request + the on-screen Trust exchange; the carkit stream feeding
+   `cpl_accessory`; and the AirPlay/NCM A/V path into the DM642 decoder. Note
+   there are **two separate pairings**: lockdown uses the RSA/X.509 pair record
+   above; the AirPlay layer adds its own SRP6a + Curve25519/Ed25519 pairing (the
+   `cp_pairing` in lkusinski's `port/native/` + Monocypher) — that one belongs to
+   the carkit/AirPlay step, not `pair`. Plus the owner-supplied MFi identity.
+
+   Reference for these layers (independent, GPL-3.0): lkusinski's
+   `audi-a8-d4-mmi3gp-carplay-k0942` and johnsonliu51's `audi-mmi3g-research`
+   carry a QNX/SH4 C port (`r11/port/protocol/`) of usbmux, lockdown and iAP2,
+   with pairing crypto (Monocypher) and TLS under `port/native/`; our framing
+   codecs match their wire formats.
 2. **CDC-NCM + link-local IPv6.** CarPlay's AirPlay traffic rides a USB-Ethernet
-   (NCM) interface. The `ip_addresses` / `airplay_port` the accessory puts in
-   `0x4301` must be that interface's real address. QNX `io-pkt` config, not
-   protocol code.
+   (NCM) interface. The framing codec is now in [`ncm.c`](ncm.c) (NTB16
+   build/parse, host-tested). What remains is on-car: the extracted stock
+   `ifs-root` has `io-pkt` and a `devn-asix` USB-Ethernet driver but **no
+   CDC-NCM class driver**, so this needs a small user-space link moving NTBs
+   over the phone's NCM bulk pipes (a `cp_net`-style lwIP/IPv6 link), and the
+   `ip_addresses` / `airplay_port` the accessory puts in `0x4301` must be that
+   link's real link-local address.
 3. **AirPlay receiver.** Screen, audio and touch over the AirPlay CarPlay
    profile (pairing/FairPlay, RTSP/RTP, the H.264 stream). A large existing
    stack, not hand-portable here.

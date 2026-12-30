@@ -36,6 +36,34 @@ trap 'rm -rf "$OUT"' EXIT
 "$OUT/t_link"
 "$OUT/t_auth"
 
+# 1g. ncm codec (pure, no deps)
+"$CC" $CFLAGS "$HERE/ncm.c" "$HERE/test_ncm.c" -o "$OUT/t_ncm"
+"$OUT/t_ncm"
+
+# 1h. usbmux framing codec (pure, no deps)
+"$CC" $CFLAGS "$HERE/usbmux_frame.c" "$HERE/test_usbmux_frame.c" -o "$OUT/t_usbmux"
+"$OUT/t_usbmux"
+
+# 1i. lockdown framing codec (pure, no deps)
+"$CC" $CFLAGS "$HERE/lockdown_frame.c" "$HERE/test_lockdown_frame.c" -o "$OUT/t_lockdown"
+"$OUT/t_lockdown"
+
+# 1j. lockdown plist content (pure, no deps)
+"$CC" $CFLAGS "$HERE/lockdown_plist.c" "$HERE/test_lockdown_plist.c" -o "$OUT/t_ld_plist"
+"$OUT/t_ld_plist"
+
+# 1k. lockdown client state machine (pure, no deps)
+"$CC" $CFLAGS "$HERE/lockdown_client.c" "$HERE/lockdown_frame.c" "$HERE/lockdown_plist.c" "$HERE/test_lockdown_client.c" -o "$OUT/t_ld_client"
+"$OUT/t_ld_client"
+
+# 1l. usbmux connection manager (pure state machine, no deps)
+"$CC" $CFLAGS "$HERE/usbmux_conn.c" "$HERE/test_usbmux_conn.c" -o "$OUT/t_usbmux_conn"
+"$OUT/t_usbmux_conn"
+
+# 1m. lockdown over mux adapter (pure, no deps)
+"$CC" $CFLAGS "$HERE/usbmux_conn.c" "$HERE/lockdown_mux.c" "$HERE/test_lockdown_mux.c" -o "$OUT/t_ld_mux"
+"$OUT/t_ld_mux"
+
 # 2. mfi_local (OpenSSL)
 OSSL=${OPENSSL_DIR:-/opt/homebrew/opt/openssl@3}
 if [ ! -f "$OSSL/include/openssl/evp.h" ]; then
@@ -62,5 +90,12 @@ cp "$OUT/other/certificate.p7b" "$OUT/bad/certificate.p7b"
 "$CC" $CFLAGS -I"$OSSL/include" "$HERE/mfi_local.c" "$HERE/test_mfi_local.c" \
     -L"$OSSL/lib" -lcrypto -o "$OUT/t_mfi"
 "$OUT/t_mfi" "$OUT/good" "$OUT/bad"
+
+# 3. lockdown pair record (OpenSSL). Classic RSA/X509 APIs match the on-car
+#    construction; silence OpenSSL 3 deprecation warnings for this module.
+"$CC" $CFLAGS -Wno-deprecated-declarations -I"$OSSL/include" \
+    "$HERE/lockdown_pair_record.c" "$HERE/test_lockdown_pair_record.c" \
+    -L"$OSSL/lib" -lcrypto -o "$OUT/t_ld_pair"
+"$OUT/t_ld_pair"
 
 echo "all cpl tests passed"

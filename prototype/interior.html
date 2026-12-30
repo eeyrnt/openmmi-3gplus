@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>MMI interior view</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#1b1c1e;color:#f4f5f6;font:400 16px/1.5 Barlow,Arial,sans-serif}main{max-width:1000px;margin:auto;padding:20px 16px 40px}h1{font-size:18px;font-weight:500;margin:0 0 14px}
+#screen{position:relative;aspect-ratio:5/3;overflow:hidden;border-radius:6px;outline:none;user-select:none;-webkit-user-select:none;background:radial-gradient(70% 60% at 62% 55%,#18233a 0,#0b101c 55%,#060910 100%);box-shadow:0 0 0 10px #050506}
+#screen:focus-visible{box-shadow:0 0 0 10px #050506,0 0 0 12px #9aa0a6}#screen canvas,#screen svg{position:absolute;inset:0;width:100%;height:100%}
+text{font-family:Barlow,Arial,sans-serif;fill:#f2f4f7;font-size:18px}.dim{fill:#929aa8}.mid{text-anchor:middle}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:28px}button{font:inherit;color:inherit;background:#2a2c2f;border:0;border-radius:6px;min-height:44px;padding:0 16px}button:hover{background:#36393d}button:focus-visible{outline:2px solid #fff;outline-offset:2px}p{color:#b4b9be;max-width:68ch}
+</style></head><body><main><h1>MMI interior view, study 1</h1>
+<div id="screen" tabindex="0" role="application" aria-label="Interior settings. Turn with arrow keys, press with Enter, go back with Escape."></div>
+<div class="row"><button id="left">Turn left</button><button id="press">Press</button><button id="right">Turn right</button><button id="back">Back</button><button id="side">Right-hand drive</button></div>
+<p>Turn to pick a part of the cabin, press to adjust it, turn to change it, press again to set it. All values are simulated.</p><div id="say" aria-live="polite" style="position:absolute;clip-path:inset(50%)"></div></main>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script><script src="a6-model.js"></script><script src="car.js"></script>
+<script>
+{
+const $ = i => document.getElementById(i), scr = $('screen'), RED = '#e4002b', calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+if (typeof A6 === 'undefined') { scr.innerHTML = '<p style="padding:40px">This view needs the detailed car model, a6-model.js, which is not in the public repository.</p>'; throw new Error('a6-model.js missing'); }
+const HEAT = ['Off', '1', '2', '3'], TEMP = Array.from({length: 13}, (_, i) => (18 + i * .5).toFixed(1) + ' °C'), LIGHT = [['Off', '#000000'], ['White', '#dfe9ff'], ['Blue', '#2f7dff'], ['Red', '#ff2a3c'], ['Amber', '#ff9a3c']];
+let rhd = false, sel = 0, adj = false;
+// name, options, current choice, camera: angle round the car, height, distance, where the middle of the cabin sits sideways
+const ITEMS = [
+  {n: 'Driver seat', note: 'Seat heating', o: HEAT, v: 2, cam: () => [rhd ? 2.2 : .95, 2.9, 7.4, -.8]},
+  {n: 'Passenger seat', note: 'Seat heating', o: HEAT, v: 0, cam: () => [rhd ? .95 : 2.2, 2.9, 7.4, -.8]},
+  {n: 'Rear seats', note: 'Seat heating', o: HEAT, v: 0, cam: () => [-.95, 3.1, 7.4, -.8]},
+  {n: 'Climate', note: 'Cabin temperature', o: TEMP, v: 7, cam: () => [1.2, 3.5, 7.6, -.85]},
+  {n: 'Interior lighting', note: 'Light colour', o: LIGHT.map(l => l[0]), v: 2, cam: () => [1.57, 4.3, 7.6, -.85]},
+];
+const R = new THREE.WebGLRenderer({antialias: true, alpha: true}); R.toneMapping = THREE.ACESFilmicToneMapping; scr.append(R.domElement); scr.insertAdjacentHTML('beforeend', '<svg id="ui" viewBox="0 0 800 480"></svg>');
+const S = new THREE.Scene(); S.environment = studio(R); const sun = new THREE.DirectionalLight('#dfe8ff', 1.1); sun.position.set(2, 7, 3); S.add(sun, new THREE.HemisphereLight('#dfe9ff', '#141a26', .7));
+const C = new THREE.PerspectiveCamera(27, 5 / 3, .05, 60), rig = new THREE.Group(); S.add(rig);
+const {car} = realCar('#b2b6ba'); rig.add(car);
+// The body becomes a thin outline; the cabin stays solid. Each seat has its own leather so it can glow by itself.
+const outline = new THREE.ShaderMaterial({transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: 'varying vec3 n,v;void main(){vec4 q=modelViewMatrix*vec4(position,1.);n=normalMatrix*normal;v=-q.xyz;gl_Position=projectionMatrix*q;}',
+  fragmentShader: 'varying vec3 n,v;void main(){float e=pow(1.-abs(dot(normalize(n),normalize(v))),3.2);gl_FragColor=vec4(vec3(.30,.42,.68)*e*.55,1.);}'});
+const leather = (c, r = .52) => new THREE.MeshStandardMaterial({color: c, roughness: r, side: THREE.DoubleSide, envMapIntensity: .9}), seats = {left: leather('#59616f'), right: leather('#59616f'), rear: leather('#59616f')};
+const mats = {...Object.fromEntries(Object.entries(seats).map(([k, m]) => ['Interior ' + k, m])), 'Interior wheel': leather('#2b2f38', .4), 'Interior shell': leather('#242933', .7)};
+car.children.slice().forEach(o => { if (/^(Body_paint|Headlight|Rear_light)$|^Body_paint/.test(o.name)) o.material = outline; else if (mats[o.name]) o.material = mats[o.name]; else o.visible = false; });
+// Light lines along the doors and the dashboard, and air drifting from the vents.
+const glowMat = (blend = true) => new THREE.MeshBasicMaterial({color: '#000', transparent: true, blending: blend ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: false, toneMapped: false}), strip = glowMat();
+const tube = (pts, r, m) => { const t = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), 60, r, 8), m); car.add(t); return t; };
+for (const d of [1, -1]) tube([[-.62, .86, .70 * d], [0, .84, .715 * d], [.7, .85, .715 * d], [1.2, .88, .69 * d]], .008, strip); tube([[-.60, .86, -.68], [-.585, .855, -.3], [-.585, .855, 0]], .008, strip);
+const lamps = [-.45, .45].flatMap(z => [-.25, .8].map(x => { const l = new THREE.PointLight('#fff', 0, 2.4, 1.6); l.position.set(x, .95, z * 1.2); car.add(l); return l; }));
+const air = new THREE.ShaderMaterial({transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: {t: {value: 0}, o: {value: 0}, c: {value: new THREE.Color()}}, vertexShader: 'varying vec2 u;varying vec3 n,v;void main(){u=uv;vec4 q=modelViewMatrix*vec4(position,1.);n=normalMatrix*normal;v=-q.xyz;gl_Position=projectionMatrix*q;}',
+  fragmentShader: 'varying vec2 u;varying vec3 n,v;uniform float t,o;uniform vec3 c;void main(){float f=max(0.,dot(normalize(n),normalize(v)));float w=.35+.65*pow(.5+.5*sin(u.x*16.-t*5.),2.);gl_FragColor=vec4(c*w*f*f*o*sin(u.x*3.1416)*.55,1.);}'});
+for (const z of [-.58, -.14, .14, .58]) for (const y of [0, .1]) tube([[-.55, .9, z], [-.2, 1.08 + y, z * 1.02], [.25, 1.14 + y, z], [.7, 1.02 + y, z * .95], [1.05, .9 + y, z * .9]], .03, air);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.ShaderMaterial({transparent: true, depthWrite: false, vertexShader: 'varying vec2 p;void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 p;void main(){float r=length(p*vec2(.75,1.3));gl_FragColor=vec4(.10,.14,.23,.75*exp(-r*r*.22));}'})); ground.rotation.x = -Math.PI / 2; ground.renderOrder = -1; rig.add(ground);
+
+const T = (x, y, t, o = '') => `<text x="${x}" y="${y}" ${o}>${t}</text>`;
+function draw() {
+  const q = ITEMS[sel], few = q.o.length < 6, w = 42;
+  $('ui').innerHTML = `<defs><linearGradient id="shade"><stop stop-color="#060910" stop-opacity=".92"/><stop offset="1" stop-color="#060910" stop-opacity="0"/></linearGradient><linearGradient id="foot" x2="0" y2="1"><stop stop-color="#04060b" stop-opacity="0"/><stop offset="1" stop-color="#04060b" stop-opacity=".9"/></linearGradient></defs><rect width="400" height="480" fill="url(#shade)"/><rect y="390" width="800" height="90" fill="url(#foot)"/>
+    ${T(34, 104, q.n, 'style="font-size:44px;font-weight:300;fill:#dfe4ec"')}${T(36, 132, q.note, 'class="dim"')}${T(34, 226, q.o[q.v], `style="font-size:64px;font-weight:300"`)}
+    ${few ? q.o.map((t, i) => `<rect x="${36 + i * (w + 8)}" y="256" width="${w}" height="5" rx="2.5" fill="${q.o === HEAT ? (i && i <= q.v ? '#ff7a33' : '#fff') : LIGHT[i][1] === '#000000' ? '#fff' : LIGHT[i][1]}" fill-opacity="${q.o === HEAT ? (i && i <= q.v || !i && !q.v ? 1 : .18) : i === q.v ? 1 : .28}"/>`).join('') : `<rect x="36" y="256" width="242" height="5" rx="2.5" fill="#fff" fill-opacity=".18"/><rect x="36" y="256" width="${242 * q.v / (q.o.length - 1)}" height="5" rx="2.5" fill="#f2f4f7"/>`}
+    ${adj ? `<rect x="36" y="272" width="242" height="2" fill="${RED}"/>` : ''}${T(36, 302, adj ? 'Turn to change, press to set' : 'Press to change', 'class="dim" style="font-size:16px"')}
+    ${ITEMS.map((m, i) => T(100 + i * 150, 450, m.n, `class="mid ${i === sel ? '' : 'dim'}" style="font-size:17px"`) + (i === sel ? `<rect x="${86 + i * 150}" y="460" width="28" height="2.5" rx="1.2" fill="${RED}"/>` : '')).join('')}`;
+  $('say').textContent = `${q.n}, ${q.o[q.v]}`; $('side').textContent = rhd ? 'Left-hand drive' : 'Right-hand drive';
+}
+const turn = d => { if (adj) { const q = ITEMS[sel]; q.v = Math.max(0, Math.min(q.o.length - 1, q.v + d)); } else sel = Math.max(0, Math.min(ITEMS.length - 1, sel + d)); draw(); };
+const press = () => { adj = !adj; draw(); }, back = () => { adj = false; draw(); };
+$('left').onclick = () => turn(-1); $('right').onclick = () => turn(1); $('press').onclick = press; $('back').onclick = back; $('side').onclick = () => { rhd = !rhd; car.scale.z = rhd ? -1 : 1; draw(); };
+addEventListener('keydown', e => { const f = {ArrowLeft: () => turn(-1), ArrowUp: () => turn(-1), ArrowRight: () => turn(1), ArrowDown: () => turn(1), Escape: back, Enter: e.target.closest?.('button') ? 0 : press}[e.key]; if (f) { e.preventDefault(); f(); } });
+let roll = 0; scr.addEventListener('wheel', e => { e.preventDefault(); roll += e.deltaY || e.deltaX; if (Math.abs(roll) > 45) { turn(Math.sign(roll)); roll = 0; } }, {passive: false});
+
+const pose = [...ITEMS[0].cam()], heat = {left: 0, right: 0, rear: 0}, hot = new THREE.Color(), cold = new THREE.Color('#3d8bff'), warm = new THREE.Color('#ff7a33'), light = new THREE.Color(); let last = 0;
+function frame(now) {
+  requestAnimationFrame(frame); const dt = Math.min(.05, (now - last) / 1000 || 0), k = calm ? 1 : 1 - Math.exp(-dt * 5), go = ITEMS[sel].cam(); last = now; go.forEach((v, i) => { pose[i] += (v - pose[i]) * k; });
+  const w = scr.clientWidth, d = Math.min(2, devicePixelRatio); if (R.domElement.width !== Math.floor(w * d)) { R.setPixelRatio(d); R.setSize(w, w * .6, false); }
+  const [a, h, dist, off] = pose, side = [Math.sin(a), Math.cos(a)], look = new THREE.Vector3(.3, .62, 0); C.position.set(look.x + Math.cos(a) * dist, h + 1, Math.sin(a) * dist);
+  look.x += side[0] * off; look.z -= side[1] * off; C.position.x += side[0] * off; C.position.z -= side[1] * off; C.lookAt(look);
+  // In the model the wheel is on the left, so the driver's seat is always 'left'; mirroring the car makes it right-hand drive.
+  [['left', 0], ['right', 1], ['rear', 2]].forEach(([n, i]) => { heat[n] += (ITEMS[i].v / 3 - heat[n]) * k; const pulse = calm ? 1 : .88 + .12 * Math.sin(now / 520), on = i === sel ? 1 : .35; seats[n].emissive.set('#ff5a14'); seats[n].emissiveIntensity = heat[n] * .55 * on * pulse; seats[n].color.lerp(hot.set(ITEMS[i].v ? '#3a2118' : i === sel ? '#8b94a6' : '#4a515e'), k); });
+  light.lerp(hot.set(LIGHT[ITEMS[4].v][1]), k); strip.color.copy(light); lamps.forEach(l => { l.color.copy(light); l.intensity = (sel === 4 ? 1.5 : .55); });
+  air.uniforms.o.value += ((sel === 3 ? 1 : 0) - air.uniforms.o.value) * k; air.uniforms.t.value += calm ? 0 : dt; air.uniforms.c.value.copy(cold).lerp(warm, ITEMS[3].v / 12);
+  R.render(S, C);
+}
+draw(); requestAnimationFrame(frame);
+}
+</script></body></html>

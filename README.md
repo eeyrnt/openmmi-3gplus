@@ -114,6 +114,7 @@ The toolkit has no one-click "image the whole flash to SD" module; its dump modu
 |---|---|
 | [docs/findings.md](docs/findings.md) | Evidence, routes, corrections and pinned upstream sources |
 | [docs/carplay-file-map.md](docs/carplay-file-map.md) | Which public files do what for CarPlay, their licences, and the order of work |
+| [docs/carplay-build.md](docs/carplay-build.md) | Study of the working reference ports and the plan to build a cleaner, reliable cable-CarPlay stack for the A6 |
 | [cpl/](cpl/) | Cable-only CarPlay code: the identity interface and iAP2 authentication (host-tested). No Apple identity is stored here |
 | [docs/decoder-port-plan.md](docs/decoder-port-plan.md) | How a High Profile decoder could reach the 3G+ video chip |
 | [docs/dsp-load-and-recovery.md](docs/dsp-load-and-recovery.md) | Getting code onto the DSP while writing nothing persistent |
@@ -148,6 +149,7 @@ Pinned revisions and exact file paths are in [docs/findings.md](docs/findings.md
 
 **Audi 3G+ CarPlay lineage**
 - [audi-mmi3g-research](https://github.com/johnsonliu51/audi-mmi3g-research) — the K0742 S5 CarPlay experiment (live, laggy picture)
+- [audi-a8-d4-mmi3gp-carplay-k0942](https://github.com/lkusinski/audi-a8-d4-mmi3gp-carplay-k0942) — sibling A8 D4 port: pairing/TLS/carkit reached, blocked on QNX USB stalls; detailed USB-reliability findings
 - [mmi3gp-carplay](https://github.com/Ervins29/mmi3gp-carplay) — a GPL-3.0 wired-CarPlay scaffold for the 3G+
 - [mmi3g-endgame](https://github.com/rtammekivi/mmi3g-endgame) — working Android Auto and a documented serial recovery on the 3G **High**; it does not support the 3G+
 

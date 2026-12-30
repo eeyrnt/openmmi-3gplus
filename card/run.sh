@@ -104,6 +104,21 @@ copy ifs-root-version.txt  /etc/version/ifs-root-version.txt $I/etc/version/ifs-
 # Written last: if this file is missing, the copy did not finish.
 echo "copied=$COPIED missing=$MISSING failed=$FAILED" > "$OUT/DONE.txt"
 
-# The backup card carries a second script: the full flash backup.
-[ -f "$CARD/backup.sh" ] && exec ksh "$CARD/backup.sh" "$CARD"
+# A probe card carries usbprobe.sh: read-only USB enumeration, with a phone
+# attached. Runs here (quick) before any slow backup/extract.
+[ -f "$CARD/usbprobe.sh" ] && ksh "$CARD/usbprobe.sh" "$CARD"
+
+# A backup card carries backup.sh (raw flash); a full card also carries
+# extract.sh (flash data partitions). Order: named-file copy (above), then the
+# raw flash backup, then the partition copy. Backup goes FIRST because it is the
+# most valuable and most reliable capture -- a slow partition copy must never
+# starve it. exec the last present step so its exit status is the script's.
+if [ -f "$CARD/backup.sh" ] && [ -f "$CARD/extract.sh" ]; then
+    ksh "$CARD/backup.sh" "$CARD"
+    exec ksh "$CARD/extract.sh" "$CARD"
+elif [ -f "$CARD/backup.sh" ]; then
+    exec ksh "$CARD/backup.sh" "$CARD"
+elif [ -f "$CARD/extract.sh" ]; then
+    exec ksh "$CARD/extract.sh" "$CARD"
+fi
 exit 0
