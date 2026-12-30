@@ -64,7 +64,9 @@ supply, request, or extract one.
 | [`lockdown_pair_record.h`](lockdown_pair_record.h), [`lockdown_pair_record.c`](lockdown_pair_record.c) | Generates the RSA/X.509 **lockdown pair record** (root + host + device certs, HostID) from the iPhone's DevicePublicKey, OpenSSL-backed (port of the DiPlay `r8_pair.h` `r8_generate`). Host-tested: the chain verifies, the device leaf carries the phone's key, the root is a CA |
 | [`bplist.h`](bplist.h), [`bplist.c`](bplist.c) | Tiny, bounds-checked **binary-plist (bplist00) reader**: one top-level dict, value by ASCII key (data / string / bool). A real iPhone answers lockdown in binary, not XML; the pairing step reads DevicePublicKey / EscrowBag / Error with this. Reader only, no allocation; host-tested against a real plistlib fixture incl. a truncation guard |
 | [`lockdown_pairing.h`](lockdown_pairing.h), [`lockdown_pairing.c`](lockdown_pairing.c) | The **lockdown Pair protocol** (the `pair` seam): GetValue DevicePublicKey → generate the pair record → send the Pair request (PairRecord dict of base64 certs + HostID + SystemBUID, ExtendedPairingErrors) → keep the EscrowBag → store. Reads binary or XML replies; self-contained base64. Host-tested end to end against a mock phone (real RSA-2048 device key) |
-| | [`test_iap2_auth.c`](test_iap2_auth.c), [`test_iap2_link_packet.c`](test_iap2_link_packet.c), [`test_iap2_link.c`](test_iap2_link.c), [`test_iap2_client.c`](test_iap2_client.c), [`test_iap2_accessory.c`](test_iap2_accessory.c), [`test_usbmux_conn.c`](test_usbmux_conn.c), [`test_lockdown_mux.c`](test_lockdown_mux.c), [`test_lockdown_pair_record.c`](test_lockdown_pair_record.c), [`test_bplist.c`](test_bplist.c), [`test_lockdown_pairing.c`](test_lockdown_pairing.c), [`test_mfi_local.c`](test_mfi_local.c) | Host self-tests, no real identity: the message codec + AA01/AA02/AA03 flow; the link packet + SYN round-trip; two engines in loopback passing a real cert frame; a scripted phone driving the control-session handshake; the **whole stack end to end** (accessory ↔ scripted phone over real link engines: link-up → identify → MFi auth → CarPlay-start → subscriptions); and a full load → sign → verify with a throwaway key |
+| [`airplay_pairing.h`](airplay_pairing.h), [`airplay_pairing.c`](airplay_pairing.c) | The **AirPlay pairing** (the second, separate pairing, above carkit): pair-setup **SRP6a** and pair-verify **Curve25519/Ed25519**, TLV8 framing, and the Control / Event / DataStream key derivation. Faithful port of the DiPlay `cp_pairing`; Monocypher for the modern primitives, OpenSSL `BN_*` for the SRP bignum (dlopen'd on-car, a libcrypto path on host). Host-tested end to end: a Monocypher controller runs pair-verify, a full SRP6a client (OpenSSL BN) runs pair-setup and the server proof checks |
+| [`vendor/monocypher/`](vendor/monocypher/) | Vendored Monocypher 4.0.3 (BSD-2 OR CC0): SHA-512, HKDF, ChaCha20-Poly1305, Ed25519, X25519 for `airplay_pairing`. Upstream, unmodified; see its `LICENCE.md` |
+| | [`test_iap2_auth.c`](test_iap2_auth.c), [`test_iap2_link_packet.c`](test_iap2_link_packet.c), [`test_iap2_link.c`](test_iap2_link.c), [`test_iap2_client.c`](test_iap2_client.c), [`test_iap2_accessory.c`](test_iap2_accessory.c), [`test_usbmux_conn.c`](test_usbmux_conn.c), [`test_lockdown_mux.c`](test_lockdown_mux.c), [`test_lockdown_pair_record.c`](test_lockdown_pair_record.c), [`test_bplist.c`](test_bplist.c), [`test_lockdown_pairing.c`](test_lockdown_pairing.c), [`test_airplay_pairing.c`](test_airplay_pairing.c), [`test_mfi_local.c`](test_mfi_local.c) | Host self-tests, no real identity: the message codec + AA01/AA02/AA03 flow; the link packet + SYN round-trip; two engines in loopback passing a real cert frame; a scripted phone driving the control-session handshake; the **whole stack end to end** (accessory ↔ scripted phone over real link engines: link-up → identify → MFi auth → CarPlay-start → subscriptions); and a full load → sign → verify with a throwaway key |
 | [`test.sh`](test.sh) | Builds and runs every test (generates a throwaway key for the signer test) |
 
 ## Build and test (host)
@@ -110,7 +112,12 @@ if it is not at the Homebrew default). The iAP2 test needs only a C compiler.
   the **binary-plist reader** (`bplist.c`), host-tested against a real plistlib
   fixture; and the **lockdown Pair protocol** (`lockdown_pairing.c`): the whole
   GetValue → generate → Pair → EscrowBag → store exchange, host-tested end to end
-  against a mock phone with a real RSA-2048 device key.
+  against a mock phone with a real RSA-2048 device key; and the **AirPlay
+  pairing** (`airplay_pairing.c`): pair-setup (SRP6a) and pair-verify
+  (Curve25519/Ed25519) with TLV8 and the Control/Event/DataStream key
+  derivation, a faithful port of the DiPlay `cp_pairing`, host-tested end to end
+  — a full SRP6a client (OpenSSL BN) and a Monocypher controller drive both
+  flows and the proofs and derived keys check out.
 - **Software stack is complete off-car.** What is left is on-car glue (below),
   which cannot be built-and-tested without the unit.
 - **Not checked against a real iAP2 capture yet**, so nothing here is called
@@ -165,9 +172,11 @@ What remains is strictly on-car and is out of reach of a host test:
    not host-testable); the carkit stream feeding `cpl_accessory`; and the
    AirPlay/NCM A/V path into the DM642 decoder. Note
    there are **two separate pairings**: lockdown uses the RSA/X.509 pair record
-   above; the AirPlay layer adds its own SRP6a + Curve25519/Ed25519 pairing (the
-   `cp_pairing` in lkusinski's `port/native/` + Monocypher) — that one belongs to
-   the carkit/AirPlay step, not `pair`. Plus the owner-supplied MFi identity.
+   above; the AirPlay layer has its own SRP6a + Curve25519/Ed25519 pairing, now
+   host-tested in [`airplay_pairing.c`](airplay_pairing.c) (the `cp_pairing` port
+   + vendored Monocypher) — it belongs to the carkit/AirPlay step, not `pair`.
+   What it still needs on-car is only the carkit byte-stream to run over. Plus the
+   owner-supplied MFi identity.
 
    Reference for these layers (independent, GPL-3.0): lkusinski's
    `audi-a8-d4-mmi3gp-carplay-k0942` and johnsonliu51's `audi-mmi3g-research`

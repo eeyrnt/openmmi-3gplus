@@ -110,4 +110,17 @@ cp "$OUT/other/certificate.p7b" "$OUT/bad/certificate.p7b"
     -L"$OSSL/lib" -lcrypto -o "$OUT/t_ld_pairing"
 "$OUT/t_ld_pairing"
 
+# 5. AirPlay pairing (SRP6a pair-setup + Curve25519/Ed25519 pair-verify). The
+#    module uses vendored Monocypher for the modern primitives and dlopen's
+#    libcrypto for the SRP BN_* (the MMI crypto lib on the car); the test links
+#    OpenSSL for its own client-side bignum. Pass the libcrypto path to load.
+LIBCRYPTO="$OSSL/lib/libcrypto.dylib"
+[ -f "$LIBCRYPTO" ] || LIBCRYPTO="$OSSL/lib/libcrypto.so"
+"$CC" $CFLAGS -I"$OSSL/include" \
+    "$HERE/airplay_pairing.c" \
+    "$HERE/vendor/monocypher/monocypher.c" "$HERE/vendor/monocypher/monocypher-ed25519.c" \
+    "$HERE/test_airplay_pairing.c" \
+    -L"$OSSL/lib" -lcrypto -o "$OUT/t_airplay_pairing"
+"$OUT/t_airplay_pairing" "$LIBCRYPTO"
+
 echo "all cpl tests passed"
