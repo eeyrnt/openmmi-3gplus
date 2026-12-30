@@ -5,7 +5,8 @@
 # goes under $OUT, which is on the card. It reads no VIN, Wi-Fi, password,
 # phone or activation files.
 #
-# Uses only: cat cksum cp df ls mkdir uname (all reported present on a 3G+).
+# Uses only: cat cksum cp date df ksh ls mkdir mount pidin uname (all seen working
+# on a 3G+, HN+R_EU_AU_K0942_4). mount is called without arguments: it only lists.
 # UNIT_ROOT is empty on the car; the self-test points it at a fake unit.
 R="${UNIT_ROOT:-}"
 CARD="$1"
@@ -49,12 +50,42 @@ copy() {
 
 {
     echo "train: $(cat "$R/dev/shmem/sw_trainname.txt")"
+    date
     uname -a
+    cat "$R/etc/version/MainUnit-version.txt"
+    echo "hardware sample: $(cat "$R/etc/hwSample")"
     ls -l "$R"/etc/pci-3g_*.cfg
-    df -k
+    echo "== mounts"; mount
+    echo "== space"; df -k
+    echo "== memory"; pidin info
+    echo "== programs"; pidin ar
+    echo "== usb and phone setup"
+    ls -l "$R"/dev/io-usb
+    cat "$R/etc/ipod.cfg" "$R/etc/umass-enum.cfg"
     echo "crash files already on the unit:"
     ls -l "$R/HBpersistence/core"
 } > "$OUT/info.txt" 2>&1
+
+# Does this unit have its own Apple authentication chip? The iPod driver reports
+# one in info.xml. Keep only that section: the rest can name the owner's iPod.
+# In the background, so a driver that does not answer cannot stop the copy.
+{
+    echo "== drivers and buses"
+    ls -l "$R"/lib/dll/*ipod* "$R"/lib/dll/*acp* "$R"/usr/lib/*ipod* "$R"/proc/boot/*ipod*
+    ls -l "$R"/dev/i2c* "$R"/dev/ser*
+    for info in "$R"/fs/ipod*/.FS_info./info.xml; do
+        [ -f "$info" ] || continue
+        xml=$(cat "$info")
+        echo "== $info"
+        case "$xml" in
+            *"<authcoproc"*"</authcoproc>"*)
+                xml="${xml#*<authcoproc}"
+                echo "<authcoproc${xml%%</authcoproc>*}</authcoproc>" ;;
+            *) echo "no authcoproc section" ;;
+        esac
+    done
+    echo "chip check finished"
+} > "$OUT/apple-chip.txt" 2>&1 &
 
 E=/mnt/efs-system
 I=/mnt/ifs-root
@@ -72,3 +103,7 @@ copy ifs-root-version.txt  /etc/version/ifs-root-version.txt $I/etc/version/ifs-
 
 # Written last: if this file is missing, the copy did not finish.
 echo "copied=$COPIED missing=$MISSING failed=$FAILED" > "$OUT/DONE.txt"
+
+# The backup card carries a second script: the full flash backup.
+[ -f "$CARD/backup.sh" ] && exec ksh "$CARD/backup.sh" "$CARD"
+exit 0
