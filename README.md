@@ -115,7 +115,8 @@ The toolkit has no one-click "image the whole flash to SD" module; its dump modu
 | [docs/findings.md](docs/findings.md) | Evidence, routes, corrections and pinned upstream sources |
 | [docs/carplay-file-map.md](docs/carplay-file-map.md) | Which public files do what for CarPlay, their licences, and the order of work |
 | [docs/carplay-build.md](docs/carplay-build.md) | Study of the working reference ports and the plan to build a cleaner, reliable cable-CarPlay stack for the A6 |
-| [cpl/](cpl/) | Cable-only CarPlay code: the identity interface and iAP2 authentication (host-tested). No Apple identity is stored here |
+| [cpl/](cpl/) | Cable-only CarPlay engine, host-tested: USB/usbmux/NCM framing, lockdown + its RSA pairing, iAP2 + MFi auth, AirPlay SRP/Curve25519 pairing, the control-channel cipher, RTSP, and a no-OpenSSL DER cert parser. No Apple identity is stored here. See [cpl/README.md](cpl/README.md) |
+| [docs/oncar-bringup.md](docs/oncar-bringup.md) | Handover for taking the host-tested cpl/ stack to the unit: what is verified off-car, the on-car pieces still needing the QNX SDK + the car, and the phase-by-phase test procedure |
 | [docs/decoder-port-plan.md](docs/decoder-port-plan.md) | How a High Profile decoder could reach the 3G+ video chip |
 | [docs/dsp-load-and-recovery.md](docs/dsp-load-and-recovery.md) | Getting code onto the DSP while writing nothing persistent |
 | [docs/car-test-risk-assessment.md](docs/car-test-risk-assessment.md) | Risks, failsafe and go/no-go gates for testing in a car |
