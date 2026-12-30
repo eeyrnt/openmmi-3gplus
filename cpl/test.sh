@@ -25,6 +25,10 @@ trap 'rm -rf "$OUT"' EXIT
 # 1c. iap2 link engine
 "$CC" $CFLAGS "$HERE/iap2_wire.c" "$HERE/iap2_auth.c" "$HERE/iap2_link_packet.c" "$HERE/iap2_link.c" "$HERE/test_iap2_link.c" -o "$OUT/t_engine"
 
+# 1e. full stack end to end: accessory vs scripted phone
+"$CC" $CFLAGS "$HERE/iap2_wire.c" "$HERE/iap2_auth.c" "$HERE/iap2_messages.c" "$HERE/iap2_client.c" "$HERE/iap2_link_packet.c" "$HERE/iap2_link.c" "$HERE/iap2_accessory.c" "$HERE/test_iap2_accessory.c" -o "$OUT/t_full"
+"$OUT/t_full"
+
 # 1d. iap2 control-session client
 "$CC" $CFLAGS "$HERE/iap2_wire.c" "$HERE/iap2_auth.c" "$HERE/iap2_messages.c" "$HERE/iap2_client.c" "$HERE/test_iap2_client.c" -o "$OUT/t_client"
 "$OUT/t_client"

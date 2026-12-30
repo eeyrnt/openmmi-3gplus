@@ -53,8 +53,9 @@ supply, request, or extract one.
 | [`iap2_link.h`](iap2_link.h), [`iap2_link.c`](iap2_link.c) | The link driving engine: a pure bytes-in/bytes-out state machine — marker, SYN/ACK bring-up, send window, cumulative acks, retransmit, and in-order session delivery |
 | [`iap2_messages.h`](iap2_messages.h), [`iap2_messages.c`](iap2_messages.c) | Wired CarPlay control-session messages: builds 0x1D01 identification, 0x4301 CarPlay-start and the post-auth Start\*Updates subscriptions, parses 0x4300 availability |
 | [`iap2_client.h`](iap2_client.h), [`iap2_client.c`](iap2_client.c) | Control-session driver: sends identification, runs the MFi auth handshake (via iap2_auth), requests CarPlay start when the phone reports it available, and emits the post-auth subscription frames |
-| | [`test_iap2_auth.c`](test_iap2_auth.c), [`test_iap2_link_packet.c`](test_iap2_link_packet.c), [`test_iap2_link.c`](test_iap2_link.c), [`test_iap2_client.c`](test_iap2_client.c), [`test_mfi_local.c`](test_mfi_local.c) | Host self-tests, no real identity: the message codec + AA01/AA02/AA03 flow; the link packet + SYN round-trip; two engines in loopback bringing the link up and passing a real cert frame across it; a scripted phone driving the whole control-session handshake (identification, MFi auth, CarPlay start); and a full load → sign → verify with a throwaway key |
-| [`test.sh`](test.sh) | Builds and runs both tests (generates a throwaway key for the signer test) |
+| [`iap2_accessory.h`](iap2_accessory.h), [`iap2_accessory.c`](iap2_accessory.c) | The whole accessory as one driven unit: the link engine carrying the control session with the driver on top. Bytes in, bytes out — the transport seam for the on-car USB loop |
+| | [`test_iap2_auth.c`](test_iap2_auth.c), [`test_iap2_link_packet.c`](test_iap2_link_packet.c), [`test_iap2_link.c`](test_iap2_link.c), [`test_iap2_client.c`](test_iap2_client.c), [`test_iap2_accessory.c`](test_iap2_accessory.c), [`test_mfi_local.c`](test_mfi_local.c) | Host self-tests, no real identity: the message codec + AA01/AA02/AA03 flow; the link packet + SYN round-trip; two engines in loopback passing a real cert frame; a scripted phone driving the control-session handshake; the **whole stack end to end** (accessory ↔ scripted phone over real link engines: link-up → identify → MFi auth → CarPlay-start → subscriptions); and a full load → sign → verify with a throwaway key |
+| [`test.sh`](test.sh) | Builds and runs every test (generates a throwaway key for the signer test) |
 
 ## Build and test (host)
 
@@ -74,11 +75,50 @@ if it is not at the Homebrew default). The iAP2 test needs only a C compiler.
   two engines in loopback bringing the link up and passing a real certificate
   frame across it in order; and the control-session handshake end to end —
   identification, the MFi cert/challenge exchange, CarPlay start-session, and
-  the post-auth Start\*Updates subscriptions (internal correctness).
-- **Not done:** the on-car mbed TLS build of the signer; the USB glue that pumps
-  the engine's bytes over the wire (usbmux/lockdown pairing); the CDC-NCM/IPv6
-  network the start-session advertises; the AirPlay receiver; and joining the
-  [validated video decoder](../docs/validation.md#real-carplay-recording) to it.
+  the post-auth Start\*Updates subscriptions; and the **whole stack integrated**
+  (`iap2_accessory`), run end to end against a scripted phone over real link
+  engines — link bring-up through subscriptions (internal correctness).
+- **Software stack is complete off-car.** What is left is on-car glue (below),
+  which cannot be built-and-tested without the unit.
 - **Not checked against a real iAP2 capture yet**, so nothing here is called
   conformant. The codec, auth frames, packet format and engine follow BMW's
-  working ones; the engine was tested against itself, not against an iPhone.
+  working ones; they were tested against themselves, not against an iPhone.
+
+## Finishing on the car
+
+The pieces above run end to end in `test_iap2_accessory` with no hardware.
+What remains is strictly on-car and is out of reach of a host test:
+
+1. **USB transport backend.** The accessory API *is* the transport seam — wire
+   it to the iAP2 USB bulk endpoint on the unit:
+
+   ```c
+   cpl_accessory_start(a, now_ms());
+   for (;;) {
+       uint8_t in[4096]; size_t n;
+       int r = read(usb_fd, in, sizeof in);          /* iAP2 bulk OUT */
+       if (r > 0) cpl_accessory_feed(a, in, (size_t)r, now_ms());
+       const uint8_t *out = cpl_accessory_take_output(a, &n);
+       if (out && n) write(usb_fd, out, n);            /* iAP2 bulk IN */
+       cpl_accessory_advance_time(a, now_ms());
+       if (cpl_accessory_link_dead(a)) break;
+   }
+   ```
+
+   Plus the QNX USB device-mode descriptors that make the unit enumerate to the
+   phone as an iAP2 + CarPlay interface (the config's `usb_interface` is the
+   number identification advertises), and the on-car mbed TLS build of the
+   signer in place of the OpenSSL host build.
+2. **CDC-NCM + link-local IPv6.** CarPlay's AirPlay traffic rides a USB-Ethernet
+   (NCM) interface. The `ip_addresses` / `airplay_port` the accessory puts in
+   `0x4301` must be that interface's real address. QNX `io-pkt` config, not
+   protocol code.
+3. **AirPlay receiver.** Screen, audio and touch over the AirPlay CarPlay
+   profile (pairing/FairPlay, RTSP/RTP, the H.264 stream). A large existing
+   stack, not hand-portable here.
+4. **Video decoder hookup.** Feed the AirPlay H.264 into the
+   [validated c64avc DM642 decoder](../docs/validation.md#real-carplay-recording)
+   and onto the display — the DSP side, needs the unit.
+
+Steps 1–2 are modest integration; 3–4 are the heavy items and the real reason
+the rest waits on getting a build onto the unit.
