@@ -42,12 +42,24 @@ bignum and vendored Monocypher). They carry no QNX, USB, or hardware assumptions
 These five pieces are the only thing between the tested library and a working
 head unit. Each is QNX- or hardware-specific and must be brought up on the unit
 with the SDK; the reference tree (`port/native/`) has a working version of each
-to adapt, but none can be compiled or tested off-car.
+to adapt, but none can be compiled or tested off-car. On a real K0742 car the
+reference has driven pieces 1–3 and 5 far enough to confirm **USB transport,
+Lockdown pairing and iAP2 peer authentication**; **live CarPlay video is still
+unverified by anyone public**, so piece 4 is the genuinely unproven one.
 
-1. **USB host + CarPlay role switch** — open the iPhone on the MMI's `io-usb-otg`
-   stack, issue the Apple vendor role-switch so the phone exposes the CarPlay
-   bulk interface + an NCM interface, and pump bytes between those endpoints and
-   `usbmux_conn` / `ncm`. (reference: `usb_qnx.c`, `cp_usb.h`)
+1. **USB host + the phone handoff** — attach to the iPhone on the MMI's USB stack
+   through `libusbdi` and acquire its already-present **USBMUX** interface
+   (vendor class `0xff` / subclass `0xfe` / protocol `0x02`), then pump bytes to
+   `usbmux_conn` / `ncm`. The proven method does **not** role-switch the phone,
+   call `SET_CONFIGURATION`, reset it, or terminate the stock iPod process.
+   Instead the receiver is launched from the SD card into RAM, *arms*, and grabs
+   the device inside an **attach window** — either **phone-first** (iPhone plugged
+   in before the receiver arms) or a **~60 s swap window** — polling through the
+   transient **configuration-zero** the phone reports right after it enumerates.
+   That timing-based, write-free, kill-free acquisition is how the reference
+   reached pairing + auth on a real car. (reference: `usb_qnx.c`, `cp_usb.h`, and
+   the `card/joint-diag/carplay-phone-first-*/run-live.sh` launcher for the window
+   logic and the atomic RAM lock.)
 2. **TLS for lockdown StartSession** — lockdown upgrades the control channel to
    TLS after pairing. On the Mac this is OpenSSL; on the unit, wire it to the
    MMI's own crypto library behind the same seam. (reference: `tls_openssl.c`,
@@ -56,10 +68,15 @@ to adapt, but none can be compiled or tested off-car.
    folder `mfi_local` reads (git-ignored, never committed). On-car, `airplay_der`
    parses the P7B so OpenSSL is not required. The specialist supplies these.
 4. **Video to the DM642** — feed the AirPlay H.264 elementary stream to the DM642
-   decoder and present at 800×480. Per the project decision, CarPlay targets
-   720×480 anamorphic with some dead space accepted, and **no DSP / io-media
-   patching** — use the existing decode path. (reference: `screen.c`; the
-   software `h264` fallback is *not* used here)
+   decoder and present it. Per the project decision, CarPlay targets 720×480
+   anamorphic with some dead space accepted, and **no DSP / io-media patching** —
+   reuse the existing decode path. The reference does this by driving the stock
+   **MME player via `mmecli`** (a media-store `play_file`; its own OEM trial ran a
+   720×432 clip) and confirming decode by watching slog for `io-media-nvidia` /
+   `DspDec` / `h264`, rather than touching the decoder. This is the **unproven**
+   piece — nobody public has a confirmed CarPlay video frame yet. (reference:
+   `screen.c` and the `r9_oem_video` trial in `run-live.sh`; the software `h264`
+   fallback is *not* used here)
 5. **Session driver** — sequence the phases: USB attach → `usbmux` → `lockdown`
    pair + StartSession(TLS) → iAP2 identify + MFi auth → CarPlay start → AirPlay
    pair-verify → `airplay_control_cipher` on the control channel → `airplay_rtsp`
@@ -76,8 +93,11 @@ to adapt, but none can be compiled or tested off-car.
 The host build (`cpl/test.sh`) uses the Mac toolchain and is only for the self
 tests. For the unit, cross-compile with the QNX Momentics 6.3.2 SDK for SH:
 
-- Compiler: the SDK's `qcc`/`ntosh-gcc` targeting SH-4A, big-endian to match the
-  platform. Keep the library's flags (`-std=gnu99 -Wall -Wextra`).
+- Compiler: the SDK's `qcc`/`ntosh-gcc` targeting SH, **little-endian** — our
+  extracted P0614_2 binaries (`proc_scriptlauncher`, `io-media-nvidia`) are
+  **ELF 32-bit LSB** Renesas SH, and the reference builds the same little-endian
+  SH. A big-endian build will not run on the unit. Keep the library's flags
+  (`-std=gnu99 -Wall -Wextra`).
 - Compile the protocol `.c` files in `cpl/` **except** the `test_*.c` files and
   the software `h264` fallback, plus `vendor/monocypher/*.c`.
 - SRP bignum: on the unit, point the `crypto_library` argument of
@@ -89,12 +109,13 @@ tests. For the unit, cross-compile with the QNX Momentics 6.3.2 SDK for SH:
 [`cpl/Makefile`](../cpl/Makefile) archives all of the above into `libcpl.a`
 (it excludes the `test_*.c` files). It defaults to the host compiler so the
 archive can be sanity-built on a Mac, and its header gives the QNX cross
-invocation (`CC='qcc -Vgcc_ntosh' AR=ntosh-ar EXTRA_CFLAGS=-mb`, and
+invocation (`CC='qcc -Vgcc_ntoshle' AR=ntoshle-ar`, little-endian SH, and
 `CRYPTO_CFLAGS` pointing at the unit's OpenSSL-compatible headers for the only
 two modules that need one, `lockdown_pair_record.c` and `mfi_local.c`). Match
-the `-V`/`-mb`/`ntosh` spellings to your SDK's big-endian SH target. Link
-`libcpl.a` with your five bring-up objects (with `-lcrypto -ldl`) to build the
-receiver binary; the Makefile header shows the link line.
+the `-V`/`ntoshle` spellings to your SDK's **little-endian** SH target (ELF LSB;
+see the compiler note above). Link `libcpl.a` with your five bring-up objects
+(with `-lcrypto -ldl`) to build the receiver binary; the Makefile header shows
+the link line.
 
 ## 4. Deploy and test on the unit
 

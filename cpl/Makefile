@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Cross-compile the portable cpl CarPlay protocol stack into a static library,
-# libcpl.a, for the Audi MMI 3G+ (HN+R, QNX 6.3.2, SH7785 / SH-4A, big-endian).
+# libcpl.a, for the Audi MMI 3G+ (HN+R, QNX 6.3.2, SH7785, little-endian — our
+# extracted P0614_2 binaries are ELF 32-bit LSB Renesas SH).
 #
 # This archives ONLY the host-tested, hardware-independent protocol/crypto code.
 # The five on-car bring-up pieces (USB host + role switch, TLS seam, MFi identity
@@ -17,12 +18,11 @@
 #     make -C cpl
 #     make -C cpl OPENSSL_DIR=/opt/homebrew/opt/openssl@3   # if not already there
 #
-# QNX cross build for the unit (Momentics 6.3.2 SDK; SH-4A, big-endian):
+# QNX cross build for the unit (Momentics 6.3.2 SDK; SH, little-endian):
 #     make -C cpl \
-#         CC='qcc -Vgcc_ntosh' AR='ntosh-ar' \
-#         EXTRA_CFLAGS='-mb' \
+#         CC='qcc -Vgcc_ntoshle' AR='ntoshle-ar' \
 #         CRYPTO_CFLAGS='-I$(QNX_TARGET)/usr/include'
-#   (Match '-Vgcc_ntosh' / 'ntosh-ar' / '-mb' to your SDK's big-endian SH target;
+#   (Match '-Vgcc_ntoshle' / 'ntoshle-ar' to your SDK's little-endian SH target;
 #    oncar-bringup.md §3 has the detail. lockdown_pair_record.c and mfi_local.c
 #    need an OpenSSL-compatible libcrypto on the unit — point CRYPTO_CFLAGS at its
 #    headers. If the unit has no such library, those two modules are the ones to
