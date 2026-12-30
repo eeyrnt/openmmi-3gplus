@@ -130,4 +130,8 @@ LIBCRYPTO="$OSSL/lib/libcrypto.dylib"
     "$HERE/test_airplay_control_cipher.c" -o "$OUT/t_airplay_cipher"
 "$OUT/t_airplay_cipher"
 
+# 7. AirPlay RTSP request framer (self-contained, no deps).
+"$CC" $CFLAGS "$HERE/airplay_rtsp.c" "$HERE/test_airplay_rtsp.c" -o "$OUT/t_airplay_rtsp"
+"$OUT/t_airplay_rtsp"
+
 echo "all cpl tests passed"
