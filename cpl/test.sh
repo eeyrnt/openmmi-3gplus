@@ -134,4 +134,16 @@ LIBCRYPTO="$OSSL/lib/libcrypto.dylib"
 "$CC" $CFLAGS "$HERE/airplay_rtsp.c" "$HERE/test_airplay_rtsp.c" -o "$OUT/t_airplay_rtsp"
 "$OUT/t_airplay_rtsp"
 
+# 8. Bounded DER helpers (P7B leaf + ECDSA->raw), no OpenSSL in the module.
+#    Generate a throwaway P-256 cert and wrap it in a P7B with OpenSSL for the
+#    parser fixture; the ECDSA tests are self-contained.
+"$CC" $CFLAGS "$HERE/airplay_der.c" "$HERE/test_airplay_der.c" -o "$OUT/t_airplay_der"
+OSSL_BIN="$OSSL/bin/openssl"
+[ -x "$OSSL_BIN" ] || OSSL_BIN=openssl
+"$OSSL_BIN" req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+    -keyout "$OUT/der_key.pem" -out "$OUT/der_cert.pem" -days 1 -subj /CN=cpl-der-test >/dev/null 2>&1
+"$OSSL_BIN" x509 -in "$OUT/der_cert.pem" -outform DER -out "$OUT/der_cert.der" 2>/dev/null
+"$OSSL_BIN" crl2pkcs7 -nocrl -certfile "$OUT/der_cert.pem" -outform DER -out "$OUT/der_certs.p7b" 2>/dev/null
+"$OUT/t_airplay_der" "$OUT/der_certs.p7b" "$OUT/der_cert.der"
+
 echo "all cpl tests passed"
