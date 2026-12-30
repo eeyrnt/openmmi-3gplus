@@ -78,3 +78,41 @@ The code side of this has started in [`cpl/`](../cpl/), following the BMW CIC pr
 4. Join the cable-only phone link to the base above, with software decoding first, to get a slow but real picture.
 5. Replace software decoding with the DSP, following [dsp-load-and-recovery.md](dsp-load-and-recovery.md).
 6. Knob, sound, microphone, then the menu entry.
+
+## 5. Prior art: Android Auto already runs on this exact unit
+
+[Albatoruz/MMI-3G-Plus-reloaded](https://github.com/Albatoruz/MMI-3G-Plus-reloaded)
+runs **Android Auto on the MMI 3G+ itself, no box**, on our own train family:
+the main car is an A8 D4 on `HN+R_EU_AU_K0942_4`, and a **tester's A6 C7 on the
+same `K0942_4`** (ours is `P0614_2`). It is the closest working proof that the
+whole on-unit approach is sound. **Licence: PolyForm Noncommercial 1.0.0** —
+incompatible with our GPL-3.0 and non-commercial, so we **reference it as prior
+art only and never copy its code**; the techniques below are what it
+demonstrates, not files to lift.
+
+It independently confirms four choices we had already made:
+
+- **On the unit, no adapter.** Same target as ours.
+- **Video is decoded by the MMI's own video chip** — no DSP / io-media patching.
+  This is exactly the decode path we chose (§3); their `android-auto/car/vt-steps`
+  is a staged on-car procedure that takes ownership of the OEM decoder, feeds it
+  H.264 and shows a frame. A model for how to bring our DM642 path up and prove it.
+- **The head-unit certificate (`hu.crt`/`hu.key`) is the user's, never in the
+  repo** — the install card stops before changing anything without it. The same
+  stance we take for the Apple MFi identity (supplied on the car, see [`cpl/`](../cpl/)).
+- **Install is a card built from the user's own MMI update files plus a menu
+  patcher** — the same shape as our `tools/car_card.py` + launcher.
+
+**Wireless** (the part they got working, in 3 cars) is through the **car's own
+Bluetooth + Wi-Fi**, no box: it needs the car's WLAN / NAD hardware (`TEL >
+Settings > WLAN` visible; some cars need NAD activation in the green menu), and
+connects about **3 min 50 s after a cold start**, once the MMI finishes its own
+busy start-up — the same post-boot launcher window our card scripts already work
+within. Wireless CarPlay would use the same transport shape (a Bluetooth
+handshake, then the session over Wi-Fi/AirPlay), so a 3G+ with WLAN hardware is
+the natural future candidate for *wireless* cable-free CarPlay; our focus stays
+wired first.
+
+It does **not** do CarPlay (their roadmap item 7, not started), so the two
+projects are complementary: they have the QNX hardware bring-up, the menu
+integration and wireless; we have the CarPlay protocol + crypto in `cpl/`.
