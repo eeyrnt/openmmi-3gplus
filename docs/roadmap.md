@@ -22,6 +22,14 @@ now lets us build them against the unit's own libraries and drivers.
 Caveat: all of this can be built and statically validated against the dump, but
 the final "it streams on the screen" check needs the car.
 
+The complete protocol stack (steps 1-3's software) is now built and host-tested
+in `cpl/` — USB/usbmux/NCM framing, lockdown + its RSA pairing, iAP2 + MFi auth,
+AirPlay SRP/Curve25519 pairing, the control-channel cipher, RTSP, and a no-OpenSSL
+DER cert parser. What is left is the on-car bring-up (USB role switch, TLS, DM642
+feed, session driver), which needs the QNX SDK and the unit. The step-by-step
+handover — build, install identity, deploy, and the phase-by-phase car test —
+is in [oncar-bringup.md](oncar-bringup.md).
+
 ## Phase 2 - The Mac app (configure + flash)
 
 A lightweight local app wrapping the proven, safety-checked card pipeline
