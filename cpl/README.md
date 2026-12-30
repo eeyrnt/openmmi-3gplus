@@ -62,7 +62,9 @@ supply, request, or extract one.
 | [`usbmux_conn.h`](usbmux_conn.h), [`usbmux_conn.c`](usbmux_conn.c) | usbmux TCP-over-USB **connection manager**: the full state machine — version handshake, SETUP, SYN/SYN-ACK connect, single-outstanding-segment data, FIN/RST close — over a `write_all`+feed seam, codec inlined (16-byte mux header, TCP-lite). Faithful port of the DiPlay `mmi_mux_session`. Host-tested (handshake, data both ways, close, RST, guards) |
 | [`lockdown_mux.h`](lockdown_mux.h), [`lockdown_mux.c`](lockdown_mux.c) | Adapter that runs `lockdown_client` over `usbmux_conn`: opens port 62078 and bridges lockdown's blocking read/write to the manager's feed/drain + USB-pump model. Host-tested against a mock device |
 | [`lockdown_pair_record.h`](lockdown_pair_record.h), [`lockdown_pair_record.c`](lockdown_pair_record.c) | Generates the RSA/X.509 **lockdown pair record** (root + host + device certs, HostID) from the iPhone's DevicePublicKey, OpenSSL-backed (port of the DiPlay `r8_pair.h` `r8_generate`). Host-tested: the chain verifies, the device leaf carries the phone's key, the root is a CA |
-| | [`test_iap2_auth.c`](test_iap2_auth.c), [`test_iap2_link_packet.c`](test_iap2_link_packet.c), [`test_iap2_link.c`](test_iap2_link.c), [`test_iap2_client.c`](test_iap2_client.c), [`test_iap2_accessory.c`](test_iap2_accessory.c), [`test_usbmux_conn.c`](test_usbmux_conn.c), [`test_lockdown_mux.c`](test_lockdown_mux.c), [`test_lockdown_pair_record.c`](test_lockdown_pair_record.c), [`test_mfi_local.c`](test_mfi_local.c) | Host self-tests, no real identity: the message codec + AA01/AA02/AA03 flow; the link packet + SYN round-trip; two engines in loopback passing a real cert frame; a scripted phone driving the control-session handshake; the **whole stack end to end** (accessory ↔ scripted phone over real link engines: link-up → identify → MFi auth → CarPlay-start → subscriptions); and a full load → sign → verify with a throwaway key |
+| [`bplist.h`](bplist.h), [`bplist.c`](bplist.c) | Tiny, bounds-checked **binary-plist (bplist00) reader**: one top-level dict, value by ASCII key (data / string / bool). A real iPhone answers lockdown in binary, not XML; the pairing step reads DevicePublicKey / EscrowBag / Error with this. Reader only, no allocation; host-tested against a real plistlib fixture incl. a truncation guard |
+| [`lockdown_pairing.h`](lockdown_pairing.h), [`lockdown_pairing.c`](lockdown_pairing.c) | The **lockdown Pair protocol** (the `pair` seam): GetValue DevicePublicKey → generate the pair record → send the Pair request (PairRecord dict of base64 certs + HostID + SystemBUID, ExtendedPairingErrors) → keep the EscrowBag → store. Reads binary or XML replies; self-contained base64. Host-tested end to end against a mock phone (real RSA-2048 device key) |
+| | [`test_iap2_auth.c`](test_iap2_auth.c), [`test_iap2_link_packet.c`](test_iap2_link_packet.c), [`test_iap2_link.c`](test_iap2_link.c), [`test_iap2_client.c`](test_iap2_client.c), [`test_iap2_accessory.c`](test_iap2_accessory.c), [`test_usbmux_conn.c`](test_usbmux_conn.c), [`test_lockdown_mux.c`](test_lockdown_mux.c), [`test_lockdown_pair_record.c`](test_lockdown_pair_record.c), [`test_bplist.c`](test_bplist.c), [`test_lockdown_pairing.c`](test_lockdown_pairing.c), [`test_mfi_local.c`](test_mfi_local.c) | Host self-tests, no real identity: the message codec + AA01/AA02/AA03 flow; the link packet + SYN round-trip; two engines in loopback passing a real cert frame; a scripted phone driving the control-session handshake; the **whole stack end to end** (accessory ↔ scripted phone over real link engines: link-up → identify → MFi auth → CarPlay-start → subscriptions); and a full load → sign → verify with a throwaway key |
 | [`test.sh`](test.sh) | Builds and runs every test (generates a throwaway key for the signer test) |
 
 ## Build and test (host)
@@ -104,7 +106,11 @@ if it is not at the Homebrew default). The iAP2 test needs only a C compiler.
   (`lockdown_mux.c`) that runs `lockdown_client` over it, host-tested against a
   mock device; and the **lockdown pair record** (`lockdown_pair_record.c`): the
   RSA/X.509 root+host+device certs generated from the iPhone's DevicePublicKey
-  (OpenSSL port of the DiPlay `r8_pair.h`), host-tested so the chain verifies.
+  (OpenSSL port of the DiPlay `r8_pair.h`), host-tested so the chain verifies;
+  the **binary-plist reader** (`bplist.c`), host-tested against a real plistlib
+  fixture; and the **lockdown Pair protocol** (`lockdown_pairing.c`): the whole
+  GetValue → generate → Pair → EscrowBag → store exchange, host-tested end to end
+  against a mock phone with a real RSA-2048 device key.
 - **Software stack is complete off-car.** What is left is on-car glue (below),
   which cannot be built-and-tested without the unit.
 - **Not checked against a real iAP2 capture yet**, so nothing here is called
@@ -148,13 +154,16 @@ What remains is strictly on-car and is out of reach of a host test:
    `start_tls` hooks are where the crypto plugs in.
 
    The usbmux connection manager is now host-tested ([`usbmux_conn.c`](usbmux_conn.c)),
-   driven over USB by the [`lockdown_mux.c`](lockdown_mux.c) adapter; and the
-   lockdown pair-record crypto is host-tested too ([`lockdown_pair_record.c`](lockdown_pair_record.c)).
+   driven over USB by the [`lockdown_mux.c`](lockdown_mux.c) adapter; the lockdown
+   pair-record crypto ([`lockdown_pair_record.c`](lockdown_pair_record.c)) and the
+   lockdown Pair protocol that wraps it ([`lockdown_pairing.c`](lockdown_pairing.c):
+   GetValue → Pair → EscrowBag, binary- or XML-reply) are host-tested too.
    What genuinely still needs the car (not host-testable as a pure codec): the
    QNX `io-usb` host open + CarPlay mode-switch and the real bulk reads that feed
-   the manager; the **TLS** behind `start_tls`; wrapping the pair record into the
-   lockdown Pair request + the on-screen Trust exchange; the carkit stream feeding
-   `cpl_accessory`; and the AirPlay/NCM A/V path into the DM642 decoder. Note
+   the manager; the **TLS** behind `start_tls`; the live on-screen Trust exchange
+   with a real device (the Pair request builder is done, the device's accept is
+   not host-testable); the carkit stream feeding `cpl_accessory`; and the
+   AirPlay/NCM A/V path into the DM642 decoder. Note
    there are **two separate pairings**: lockdown uses the RSA/X.509 pair record
    above; the AirPlay layer adds its own SRP6a + Curve25519/Ed25519 pairing (the
    `cp_pairing` in lkusinski's `port/native/` + Monocypher) — that one belongs to

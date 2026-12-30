@@ -64,6 +64,10 @@ trap 'rm -rf "$OUT"' EXIT
 "$CC" $CFLAGS "$HERE/usbmux_conn.c" "$HERE/lockdown_mux.c" "$HERE/test_lockdown_mux.c" -o "$OUT/t_ld_mux"
 "$OUT/t_ld_mux"
 
+# 1n. binary-plist reader (pure, no deps)
+"$CC" $CFLAGS "$HERE/bplist.c" "$HERE/test_bplist.c" -o "$OUT/t_bplist"
+"$OUT/t_bplist"
+
 # 2. mfi_local (OpenSSL)
 OSSL=${OPENSSL_DIR:-/opt/homebrew/opt/openssl@3}
 if [ ! -f "$OSSL/include/openssl/evp.h" ]; then
@@ -97,5 +101,13 @@ cp "$OUT/other/certificate.p7b" "$OUT/bad/certificate.p7b"
     "$HERE/lockdown_pair_record.c" "$HERE/test_lockdown_pair_record.c" \
     -L"$OSSL/lib" -lcrypto -o "$OUT/t_ld_pair"
 "$OUT/t_ld_pair"
+
+# 4. lockdown pairing protocol (GetValue -> Pair -> EscrowBag) over a mock phone.
+#    Links the pair-record crypto, so OpenSSL and the same deprecation flag.
+"$CC" $CFLAGS -Wno-deprecated-declarations -I"$OSSL/include" \
+    "$HERE/lockdown_pairing.c" "$HERE/lockdown_frame.c" "$HERE/bplist.c" \
+    "$HERE/lockdown_pair_record.c" "$HERE/test_lockdown_pairing.c" \
+    -L"$OSSL/lib" -lcrypto -o "$OUT/t_ld_pairing"
+"$OUT/t_ld_pairing"
 
 echo "all cpl tests passed"
