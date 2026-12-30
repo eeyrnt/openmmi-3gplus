@@ -146,4 +146,8 @@ OSSL_BIN="$OSSL/bin/openssl"
 "$OSSL_BIN" crl2pkcs7 -nocrl -certfile "$OUT/der_cert.pem" -outform DER -out "$OUT/der_certs.p7b" 2>/dev/null
 "$OUT/t_airplay_der" "$OUT/der_certs.p7b" "$OUT/der_cert.der"
 
+# 9. CarPlay lifecycle policy (pure state machine, mock backend, no deps).
+"$CC" $CFLAGS "$HERE/app.c" "$HERE/test_app.c" -o "$OUT/t_app"
+"$OUT/t_app"
+
 echo "all cpl tests passed"

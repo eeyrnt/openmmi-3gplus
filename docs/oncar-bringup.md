@@ -32,6 +32,7 @@ with a throwaway identity — no real Apple material, no secrets in the repo:
 | AirPlay control channel | `airplay_control_cipher` | length-prefixed ChaCha20-Poly1305, chunking, reassembly, tamper-fail |
 | AirPlay session | `airplay_rtsp` | RTSP/HTTP request framing + responses, pipelining, hardening |
 | MFi cert parsing (no OpenSSL) | `airplay_der` | P7B leaf extraction + ECDSA→raw against a real cert |
+| CarPlay lifecycle policy | `app` | session gating, generation + deadline, acquire/teardown ordering vs a mock backend |
 
 These are pure protocol/crypto in portable C99 (plus dlopen'd libcrypto for SRP
 bignum and vendored Monocypher). They carry no QNX, USB, or hardware assumptions.
@@ -63,6 +64,12 @@ to adapt, but none can be compiled or tested off-car.
    pair + StartSession(TLS) → iAP2 identify + MFi auth → CarPlay start → AirPlay
    pair-verify → `airplay_control_cipher` on the control channel → `airplay_rtsp`
    session → video/audio. (reference: `wired.c`, `receiver.c`, `app.c`)
+   The **lifecycle policy** half of this is now done off-car: `cpl/app.c` (port of
+   the reference `app.c`) governs when a session may start and the ordered
+   acquire/teardown of the display/audio/input surfaces, host-tested against a
+   mock backend. What stays on-car is the protocol sequencing above plus wiring
+   `cp_app`'s backend seam (`start`/`stop`/`acquire`/`release`/`promote`) to the
+   real USB/TLS/decoder/resource managers.
 
 ## 3. Build for the unit
 
