@@ -123,4 +123,11 @@ LIBCRYPTO="$OSSL/lib/libcrypto.dylib"
     -L"$OSSL/lib" -lcrypto -o "$OUT/t_airplay_pairing"
 "$OUT/t_airplay_pairing" "$LIBCRYPTO"
 
+# 6. AirPlay control-channel cipher (length-prefixed ChaCha20-Poly1305). Monocypher
+#    only; no OpenSSL. Consumes the Control keys that airplay_pairing produces.
+"$CC" $CFLAGS \
+    "$HERE/airplay_control_cipher.c" "$HERE/vendor/monocypher/monocypher.c" \
+    "$HERE/test_airplay_control_cipher.c" -o "$OUT/t_airplay_cipher"
+"$OUT/t_airplay_cipher"
+
 echo "all cpl tests passed"
