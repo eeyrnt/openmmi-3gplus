@@ -20,6 +20,9 @@ MFI/
 cpl/identity/
 .DS_Store
 build/
+# compiled objects / static libs (cpl/Makefile output)
+*.o
+*.a
 # generated validation artifacts (reports/*.json are kept as evidence)
 *.nv12
 *.h264

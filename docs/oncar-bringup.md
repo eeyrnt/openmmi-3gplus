@@ -86,8 +86,15 @@ tests. For the unit, cross-compile with the QNX Momentics 6.3.2 SDK for SH:
 - Link the five bring-up pieces from §2 (your adapted `usb_qnx` / `tls` / screen
   glue + session driver).
 
-There is no QNX makefile in the repo yet because it cannot be validated here;
-build it against your SDK's common.mk. Keep `test_*.c` out of the unit image.
+[`cpl/Makefile`](../cpl/Makefile) archives all of the above into `libcpl.a`
+(it excludes the `test_*.c` files). It defaults to the host compiler so the
+archive can be sanity-built on a Mac, and its header gives the QNX cross
+invocation (`CC='qcc -Vgcc_ntosh' AR=ntosh-ar EXTRA_CFLAGS=-mb`, and
+`CRYPTO_CFLAGS` pointing at the unit's OpenSSL-compatible headers for the only
+two modules that need one, `lockdown_pair_record.c` and `mfi_local.c`). Match
+the `-V`/`-mb`/`ntosh` spellings to your SDK's big-endian SH target. Link
+`libcpl.a` with your five bring-up objects (with `-lcrypto -ldl`) to build the
+receiver binary; the Makefile header shows the link line.
 
 ## 4. Deploy and test on the unit
 
