@@ -93,7 +93,7 @@ The S5 project's own host tests were not successfully run here: our build comman
 | Project | Revision reviewed | Licence |
 |---|---|---|
 | [johnsonliu51/audi-mmi3g-research][s5] | `21710095c1a836b0023ea5a8d5200fdd985f87ab` | GPL-3.0 |
-| [rivit98/audi-MMI-tools][a6] | `bb98d0d04b5a481b38012024b728e05312bf0fb3` | No licence file found: do not copy code without permission |
+| [rivit98/audi-MMI-tools][a6] | `bb98d0d04b5a481b38012024b728e05312bf0fb3`; licence and files again at `211efc4c33d6bd0b7eb691abdad26392b4d75511` | MIT since 28 December 2026 |
 | [wdijahah/bmw-cic-mmi][bmw] | `0c9c3b160d7c8b5ddc32083ad2b8d2b08844048f` | Per directory: `cpl` and `c64avc` GPL-3.0; `cpl/src/dsp` PolyForm Noncommercial |
 | [Ervins29/mmi3gp-carplay][ervins] | `1759b586d01e3cf5f6f071bd11ee635c5384a576` | GPL-3.0, scaffold only |
 | [rtammekivi/mmi3g-endgame][endgame] | `6f4261b212266062c178f138b53cc69ba85925cf` | No licence file found; README and feature list read only |

@@ -27,7 +27,7 @@ The DSP's memory is reachable from the SH-4 while the unit runs:
 This is how the A6 project changed DSP table words to get 800-wide video. It moved a handful of words. A decoder is ~1.1 MB of code plus working memory — the same primitive, vastly more of it.
 
 ### 2b. Boot-time load [Confirmed]
-`NvElfLoader` reads the ELF from flash at boot. Whether it checks the image (signature/checksum) is **Unknown**. A path link from SD cannot redirect `/etc` [Inferred]. So boot-time injection is not an available path today; it would need a flash change, which breaks Section 1 and is out of scope for bench bring-up.
+`NvElfLoader` reads the ELF from flash at boot. On a 3G High the image's load records carry no checksum, and a modified image has run in a car ([mmi3g-endgame](https://github.com/rtammekivi/mmi3g-endgame/blob/6e5661f4b86700434ac5649254153640f39ec0cf/research/NvDspCodecs.md)); on P0614_2 this is **Unknown**. A path link from SD cannot redirect `/etc` [Inferred]. So boot-time injection is not an available path today; it would need a flash change, which breaks Section 1 and is out of scope for bench bring-up.
 
 ### 2c. What BMW does, and why we don't copy it
 BMW's `dspload` links a blob into the DSP image and restarts the DSP; `cicaalive` feeds it live. Both are PolyForm Noncommercial — **not reused here** — and both assume a DSP-reboot path with no known Audi equivalent short of a full head-unit boot. We take the live-PCI route instead.

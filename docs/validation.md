@@ -13,7 +13,7 @@ compared the output to FFmpeg. Audited precisely:
 | Encoding | H.264 **High** profile (`profile_idc 100`), level 3.1, CABAC, **no B-frames**, 800×480, 25 fps |
 | Decoder | `c64avc` portable-C path (no C64x assembly), host-built |
 | Result | 0 decode errors; output **byte-identical** to FFmpeg's `nv12` decode |
-| Genuine CarPlay footage? | **No.** No iPhone or adapter stream was involved |
+| Genuine CarPlay footage? | **One short clip**, tested separately: 98 frames from an iPhone 7 through a CPC200-CCPA adapter ([below](#real-carplay-recording)). The report itself is synthetic only |
 
 **What it proved:** the `c64avc` reference path agrees with FFmpeg on these
 synthetic High/CABAC streams.
@@ -53,9 +53,32 @@ path. Consequences:
   that job.
 - Any fallback that assumes one decoder for both profiles is wrong.
 
+## Real CarPlay recording
+
+30 December 2026. `4shmedia` attached `video046-iphone7.zip` to
+[bmw-cic-androidauto PR 20](https://github.com/josemalm32/bmw-cic-androidauto/pull/20):
+an iPhone 7 through a CPC200-CCPA adapter. The clip is not stored in this repository.
+
+| Check | Result |
+|---|---|
+| File (`.h264`) SHA-256 | `6185a6bfb510794fe3eec8ce4a9522070d28c0d9bb0a6ced00c7228fc73ad9e9` |
+| Format | High, level 3.1, 800×480, CABAC, 8×8 transform on |
+| Frames | 98: 2 I and 96 P, no B-frames, up to 4 reference frames |
+| Colour | Full range (`yuvj420p`, SMPTE 170M) |
+| Frame size | 12.7 KB average, 48.8 KB largest |
+| `c64avc` against FFmpeg | **98 of 98 frames byte-exact, 0 errors** |
+
+- The stream stays inside what `c64avc` supports.
+- Full-range colour matters for the Audi output code: treating it as limited range gives
+  wrong contrast.
+- The clip is a black start followed by the CarPlay home screen. It says nothing about
+  speed on the DM642.
+
+Repeat it with `harness/build/decval clip.h264 out.nv12` and compare with
+`ffmpeg -i clip.h264 -fps_mode passthrough -f rawvideo -pix_fmt nv12 ref.nv12`.
+
 ## Still not done (honest)
 
-- No real CarPlay capture decoded (needs an adapter or an authenticated receiver —
-  port-plan Stage 2).
+- Only one real CarPlay clip decoded: no maps, scrolling, video or other iPhone model.
 - No DM642 timing (needs the TI cycle-accurate simulator — port-plan Stage 5).
 - Nothing run on a head unit.
