@@ -99,7 +99,7 @@ Requirements before any write:
 
 The factory DSP is reported to manage 45,000 macroblocks/s with **Baseline**. High Profile costs more, so this does not prove that `c64avc` will keep up.
 
-`c64avc` does not support B-frames, and decodes **CABAC/High only** — it has no CAVLC/Baseline path ([validation.md](validation.md)). Confirm the iPhone stream is High/CABAC with no B-frames.
+`c64avc` does not support B-frames, and decodes **CABAC/High only** — it has no CAVLC/Baseline path ([validation.md](validation.md)). A real iPhone 7 clip is High/CABAC with no B-frames and up to 4 references ([validation.md](validation.md#real-carplay-recording)).
 
 ## 6. Stages
 
@@ -139,7 +139,7 @@ If the DSP route fails, use software decoding at a lower frame rate. The S5 proj
 
 ## 9. Next actions
 
-1. Record a real adapter stream (stage 2).
-2. Validate `c64avc` on a computer (stage 3): **done for synthetic High/CABAC** via [`harness/`](../harness/) ([validation.md](validation.md)); still needs a real capture (stage 2).
+1. Record a real adapter stream (stage 2): **a published iPhone 7 clip covers the first pass**; a longer capture with maps and scrolling is still needed.
+2. Validate `c64avc` on a computer (stage 3): **done for synthetic High/CABAC and for one real 98-frame CarPlay clip** ([validation.md](validation.md#real-carplay-recording)).
 3. Obtain P0614_2 files lawfully (stage 0).
 4. Find a spare 3G+ and a proven recovery method before stage 6.

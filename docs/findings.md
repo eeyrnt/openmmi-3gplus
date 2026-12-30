@@ -8,6 +8,53 @@ Reviewed 23 December 2026 by reading public repositories. **Results described as
 - **Checked here:** run by this project, on a computer only.
 - **Inference:** our conclusion from the evidence, not yet tested.
 
+## Update — 31 December 2026 (on-car data and a chosen approach)
+
+New since the 23 December review below, from running our own card on the car and
+from a deep read of two sibling MMI 3G+ CarPlay ports plus the BMW CIC project.
+
+**We pulled our own flash dump.** The read-only backup card ran on the A6 on
+30 December: a full 128 MB image, captured and verified (both reads matched, both
+boot images complete), kept offline and never committed. **No onboard Apple
+authentication coprocessor is present**, so cable CarPlay here must use an
+owner-supplied MFi identity (the file-backed signer), not a car chip.
+
+**The method is proven on the hardware; the current blocker is USB, not protocol.**
+
+- **johnsonliu51 / RX22 (K0742 S5):** a live CarPlay picture on the factory
+  screen — pairing, lockdown, TLS, carkit, NCM and software-decoded video all
+  reached (laggy, low-res; app navigation beyond Home/Maps unresolved).
+- **lkusinski / K0942 (A8 D4):** pairing + Trust solved; `StartSession` → TLS →
+  `StartService com.apple.carkit.service` → carkit connect all reached. Blocked
+  before a full session by **QNX `libusbdi` bulk-OUT stalls** (random 0.5–45 s
+  NAKs). This is the live problem others are working now.
+- **BMW CIC (`bmw-cic-mmi`) is the USB-recovery reference:** submit all bulk URBs
+  with `USBD_TIME_INFINITY` and enforce timeouts in user space; keep bulk IN
+  submitted across read timeouts; on OUT timeout `usbd_abort_pipe()` and wait;
+  mark the link dead after ~4.5 s with no IN; recover by cycling EHCI port power
+  (ISP1561 class, as on our A6 — confirm) with an io-usb restart fallback; write
+  the carkit stream in ≤256-byte pieces; gate NCM bulk OUT on `NETWORK_CONNECTION`
+  + `CONNECTION_SPEED_CHANGE`; keep NCM bulk IN ≤16384 (32768 crashes io-usb).
+
+**Pairing is two separate steps, not a choice between lineages** (clarified on a
+closer read of the ports). Lockdown pairing uses an **RSA/X.509 pair-record**
+built from the iPhone `DevicePublicKey` — the "Trust" prompt, gating
+`StartSession` — and we have ported that crypto host-side
+([carplay-build.md](carplay-build.md); `cpl/lockdown_pair_record.c`, OpenSSL).
+The AirPlay layer then adds its **own** pairing, **SRP6a + Curve25519/Ed25519
+(Monocypher)**, at the carkit/AirPlay step to derive the screen-stream keys. Both
+are needed; they sit at different layers.
+
+**Chosen approach:** study the working ports, keep Apple's wire protocol exactly,
+and author a cleaner, more reliable stack for the A6 — baseline behaviour from
+RX22, USB reliability from the BMW recipe, and our own H.264/DM642 decoder and
+read-only SD installer as the edge. The full plan, the keep-exact protocol facts
+and the module order are in [carplay-build.md](carplay-build.md).
+
+---
+
+The sections below are the original 23 December review.
+
 ## 1. CarPlay has been reported on a 3G+
 
 [audi-mmi3g-research][s5] targets a 2014 Audi S5 (B8.5) on `HN+_CN_AU3G_K0742`, using the factory AMI port and screen.
@@ -93,7 +140,7 @@ The S5 project's own host tests were not successfully run here: our build comman
 | Project | Revision reviewed | Licence |
 |---|---|---|
 | [johnsonliu51/audi-mmi3g-research][s5] | `21710095c1a836b0023ea5a8d5200fdd985f87ab` | GPL-3.0 |
-| [rivit98/audi-MMI-tools][a6] | `bb98d0d04b5a481b38012024b728e05312bf0fb3` | No licence file found: do not copy code without permission |
+| [rivit98/audi-MMI-tools][a6] | `bb98d0d04b5a481b38012024b728e05312bf0fb3`; licence and files again at `211efc4c33d6bd0b7eb691abdad26392b4d75511` | MIT since 28 December 2026 |
 | [wdijahah/bmw-cic-mmi][bmw] | `0c9c3b160d7c8b5ddc32083ad2b8d2b08844048f` | Per directory: `cpl` and `c64avc` GPL-3.0; `cpl/src/dsp` PolyForm Noncommercial |
 | [Ervins29/mmi3gp-carplay][ervins] | `1759b586d01e3cf5f6f071bd11ee635c5384a576` | GPL-3.0, scaffold only |
 | [rtammekivi/mmi3g-endgame][endgame] | `6f4261b212266062c178f138b53cc69ba85925cf` | No licence file found; README and feature list read only |

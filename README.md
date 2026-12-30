@@ -49,7 +49,7 @@ Wired CarPlay over USB is, in protocol terms, usbmux/lockdown + iAP2 + CDC-NCM +
 | Can closely related hardware run it well? | Several BMW CIC owners report working CarPlay; others report hangs and call echo | Upstream reports |
 | Can a 3G+ show full-width 800×480 at ~30 fps? | Yes, on an A6 C7 with P1001, using Baseline video from Android Auto | Upstream report |
 | What blocks smooth CarPlay video? | The iPhone sends H.264 **High Profile**; the stock P1001 player accepts **Baseline only** | Upstream findings, combined here |
-| Is the High Profile decoder path even correct? | The BMW `c64avc` portable-C reference decodes synthetic 800×480 High/CABAC **byte-exact** vs FFmpeg; it is **CABAC-only** (no Baseline) | This project — [harness](harness/), [validation](docs/validation.md) |
+| Is the High Profile decoder path even correct? | The BMW `c64avc` portable-C reference decodes synthetic 800×480 High/CABAC and one real 98-frame iPhone CarPlay clip **byte-exact** vs FFmpeg; it is **CABAC-only** (no Baseline) | This project — [harness](harness/), [validation](docs/validation.md) |
 | Does any of it work on P0614_2? | **Unknown** | No evidence found |
 
 ## The core blocker: H.264 profile
@@ -95,9 +95,9 @@ Most published reversing targets `P1001`. To move the decoder work forward on `P
 | `gemmi-dump` | The Google Earth binaries |
 | `usb-net` / `wifi-sta` | Not a dump — brings up networking for a **root telnet shell**, from which you can `tar` any filesystem and pull it over the network |
 
-There is no one-click "image the whole flash to SD" module; the dump modules each grab a specific area. For a complete filesystem grab, the practical routes are (a) a **root telnet shell** via `usb-net`/`wifi-sta` then `tar`, or (b) a custom SD script (the launcher runs as root, so it can `tar` flash to the card). The toolkit's host-side `tools/` (`inflate_ifs.py` and friends) can also extract a complete firmware image — but those run on a PC against an update (`MU`) image, not off the car.
+The toolkit has no one-click "image the whole flash to SD" module; its dump modules each grab a specific area. This repository now has a read-only card for that, tested only on a simulated unit: see [backup-and-recovery.md](docs/backup-and-recovery.md). For a complete filesystem grab, the practical routes are (a) a **root telnet shell** via `usb-net`/`wifi-sta` then `tar`, or (b) a custom SD script (the launcher runs as root, so it can `tar` flash to the card). The toolkit's host-side `tools/` (`inflate_ifs.py` and friends) can also extract a complete firmware image — but those run on a PC against an update (`MU`) image, not off the car.
 
-**Procedure, in brief:** quality Class-10 SDHC card (≤32 GB) formatted FAT32 → build a card with `system-info` → boot the MMI fully (~3 min) then insert (a card already in at startup will not run) → wait for `DONE`/`FAILED` → remove. The Green Engineering Menu opens with **CAR + BACK** on the A6/A7/A8 3G+.
+**Procedure, in brief:** quality Class-10 SDHC card (≤32 GB) formatted FAT32 → build a card with `system-info` → boot the MMI fully (~3 min) then insert (a card already in at startup will not run) → wait for `DONE`/`FAILED` → remove. None of this needs an engineering menu. Sources disagree on the key combinations; see [the risk assessment](docs/car-test-risk-assessment.md#engineering-menus).
 
 > [!CAUTION]
 > A full dump pulls **secrets**: VIN, Wi-Fi/Bluetooth keys, Audi Connect credentials, SIM and MAC addresses all live in that flash. The toolkit's "Check card" tab flags those files and can strip them. **Never commit a raw dump or an unredacted `system-info` report to this repository** (see [Ground rules](#ground-rules)). Firmware **flashing** — a different set of tools (`repack_ifs.py` → `verify_ifs.py` → `mu_crc_patcher.py`) — is where bricking lives; stay away from it until a spare unit and a tested recovery card exist.
@@ -113,16 +113,21 @@ There is no one-click "image the whole flash to SD" module; the dump modules eac
 | Path | What it is |
 |---|---|
 | [docs/findings.md](docs/findings.md) | Evidence, routes, corrections and pinned upstream sources |
+| [docs/carplay-file-map.md](docs/carplay-file-map.md) | Which public files do what for CarPlay, their licences, and the order of work |
+| [docs/carplay-build.md](docs/carplay-build.md) | Study of the working reference ports and the plan to build a cleaner, reliable cable-CarPlay stack for the A6 |
+| [cpl/](cpl/) | Cable-only CarPlay code: the identity interface and iAP2 authentication (host-tested). No Apple identity is stored here |
 | [docs/decoder-port-plan.md](docs/decoder-port-plan.md) | How a High Profile decoder could reach the 3G+ video chip |
 | [docs/dsp-load-and-recovery.md](docs/dsp-load-and-recovery.md) | Getting code onto the DSP while writing nothing persistent |
 | [docs/car-test-risk-assessment.md](docs/car-test-risk-assessment.md) | Risks, failsafe and go/no-go gates for testing in a car |
-| [card/](card/), [tools/car_card.py](tools/car_card.py) | Copy-only SD card for the decoder files: build, check, verify (not yet run on a car) |
+| [docs/backup-and-recovery.md](docs/backup-and-recovery.md) | Full flash backup, and what it would take to restore a unit that will not start |
+| [card/](card/), [tools/car_card.py](tools/car_card.py) | Read-only SD cards, one for the decoder files and one for a full flash backup: build, check, verify (not yet run on a car) |
 | [tools/make_test_clips.py](tools/make_test_clips.py) | Six clips that show which H.264 features the factory decoder accepts |
 | [docs/validation.md](docs/validation.md) | What the decoder validation has and has not proven |
 | [docs/compatibility-matrix.md](docs/compatibility-matrix.md) | P0614_2 vs P1001, unknowns marked; TI simulator route |
 | [docs/handbook.md](docs/handbook.md) | The original project handbook, revision 1.0 (redacted) |
 | [harness/](harness/) | Reproducible host-side decoder validation (fixtures + FFmpeg comparison) |
 | [tools/fw_inventory.py](tools/fw_inventory.py) | Read-only inventory of an extracted firmware dir (secrets flagged, never read) |
+| [prototype/index.html](prototype/index.html) | Clickable 800×480 mock-up of a redesigned home menu: a 3D car from [car.js](prototype/car.js) (a simple stand-in; the detailed A6 model is not included), energy flow, eight home styles (two with a Home tab whose three read-outs you choose, a cabin view for phone and sound, and a race track in Dynamic), icons that dim when idle, an optional number plate and quick settings as a wheel of widgets (simulated data; not running on an MMI). The two Drive styles and the Stuttgart navigation view follow real streets, with three map views: [map.js](prototype/map.js), made by [make_map.py](prototype/make_map.py), holds map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under the ODbL, not this repository's licence. [sight_test.html](prototype/sight_test.html) checks that no building ever covers the car |
 | [spike/](spike/) | A throwaway USB-framing parser tested on simulated data |
 | [.github/workflows/ci.yml](.github/workflows/ci.yml) | CI: spike, inventory and decoder self-tests |
 
@@ -144,8 +149,9 @@ Pinned revisions and exact file paths are in [docs/findings.md](docs/findings.md
 
 **Audi 3G+ CarPlay lineage**
 - [audi-mmi3g-research](https://github.com/johnsonliu51/audi-mmi3g-research) — the K0742 S5 CarPlay experiment (live, laggy picture)
+- [audi-a8-d4-mmi3gp-carplay-k0942](https://github.com/lkusinski/audi-a8-d4-mmi3gp-carplay-k0942) — sibling A8 D4 port: pairing/TLS/carkit reached, blocked on QNX USB stalls; detailed USB-reliability findings
 - [mmi3gp-carplay](https://github.com/Ervins29/mmi3gp-carplay) — a GPL-3.0 wired-CarPlay scaffold for the 3G+
-- [mmi3g-endgame](https://github.com/rtammekivi/mmi3g-endgame) — 3G+ research and tooling
+- [mmi3g-endgame](https://github.com/rtammekivi/mmi3g-endgame) — working Android Auto and a documented serial recovery on the 3G **High**; it does not support the 3G+
 
 **Firmware extraction and on-unit access**
 - [MMI3G-Toolkit](https://github.com/nbradford/MMI3G-Toolkit) — modular SD-card toolkit (dump modules, networking, host-side firmware extractors); MIT. Active forks include [nirvananils](https://github.com/nirvananils/MMI3G-Toolkit) and [chundla](https://github.com/chundla/MMI3G-Toolkit)
