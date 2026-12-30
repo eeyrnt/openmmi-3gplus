@@ -3,7 +3,7 @@
 Research into native Apple CarPlay — and later a Hybrid dashboard and custom media screens — on the **Audi MMI 3G+** head unit. The test target is a late-2013 **Audi A6 C7 Hybrid** running `HN+R_EU_AU_P0614_2`.
 
 > [!WARNING]
-> **Research only. There is nothing here to install.** No code from this repository has run on a head unit, and we found no public report of CarPlay working on `P0614_2`. Treat every address and claim as unverified until it is checked on real hardware.
+> **Research only. There is nothing here to install.** The CarPlay engine has never run on a head unit, and we found no public report of CarPlay working on `P0614_2`. (The read-only SD-card scripts in [card/](card/) *have* run on the target car — that is how the firmware below was extracted — but they only copy data off the unit; they install nothing.) Treat every address and claim as unverified until it is checked on real hardware.
 
 ## Contents
 
@@ -82,7 +82,7 @@ self-test, and a decoder smoke test on every push.
 
 ## Getting the firmware off the unit
 
-Most published reversing targets `P1001`. To move the decoder work forward on `P0614_2`, the project needs that unit's own binaries — primarily `io-media-nvidia`, `/etc/NvDspCodecs.elf`, and the codec tasks. There is a well-established SD-card route for this on MMI 3G-family units, and it does not require soldering or (for most steps) a diagnostic tool.
+Most published reversing targets `P1001`. The decoder work on `P0614_2` needs that unit's own binaries — primarily `io-media-nvidia`, `/etc/NvDspCodecs.elf`, and the codec tasks. **This has been done:** on 2026-12-30 the SD-card route below pulled those binaries and a full flash image off the target car. The route is well established on MMI 3G-family units and needs no soldering or (for most steps) a diagnostic tool.
 
 **How it works.** Every MMI 3G-family unit runs a background process, `proc_scriptlauncher`, that watches the SD slots. When a card is inserted into an already-running unit, it looks for an XOR-encoded launcher script, `copie_scr.sh`, and runs it **as root**. A card can therefore copy files out of the unit's flash and back onto the card.
 
@@ -95,9 +95,9 @@ Most published reversing targets `P1001`. To move the decoder work forward on `P
 | `gemmi-dump` | The Google Earth binaries |
 | `usb-net` / `wifi-sta` | Not a dump — brings up networking for a **root telnet shell**, from which you can `tar` any filesystem and pull it over the network |
 
-The toolkit has no one-click "image the whole flash to SD" module; its dump modules each grab a specific area. This repository now has a read-only card for that, tested only on a simulated unit: see [backup-and-recovery.md](docs/backup-and-recovery.md). For a complete filesystem grab, the practical routes are (a) a **root telnet shell** via `usb-net`/`wifi-sta` then `tar`, or (b) a custom SD script (the launcher runs as root, so it can `tar` flash to the card). The toolkit's host-side `tools/` (`inflate_ifs.py` and friends) can also extract a complete firmware image — but those run on a PC against an update (`MU`) image, not off the car.
+The toolkit's own dump modules each grab a specific area and it has no one-click "image the whole flash" module. This repository provides that directly: [tools/car_card.py](tools/car_card.py) builds read-only cards — a decoder-file copy, a full raw-flash backup, and a full filesystem extraction — reusing the toolkit's documented `copie_scr.sh` XOR encoding. **These have run on the target car** (2026-12-30): the copy card returned the decoder binaries (`copied=8 failed=0`) and the full card returned the 128 MB NOR image plus the flash partitions, which is how we unpacked `ifs-root` and confirmed there is no onboard Apple chip. See [backup-and-recovery.md](docs/backup-and-recovery.md). (Other routes exist — a **root telnet shell** via `usb-net`/`wifi-sta` then `tar`, or the toolkit's host-side `inflate_ifs.py` against a PC-side update `MU` image — but the cards here are the proven path for this unit.)
 
-**Procedure, in brief:** quality Class-10 SDHC card (≤32 GB) formatted FAT32 → build a card with `system-info` → boot the MMI fully (~3 min) then insert (a card already in at startup will not run) → wait for `DONE`/`FAILED` → remove. None of this needs an engineering menu. Sources disagree on the key combinations; see [the risk assessment](docs/car-test-risk-assessment.md#engineering-menus).
+**Procedure, in brief:** quality Class-10 SDHC card (≤32 GB) formatted FAT32 → build a card with `python3 tools/car_card.py build` (or `build-backup` / `build-full`) and run `car_card.py check` on it first → boot the MMI fully (~3 min) then insert into slot 1 (`/fs/sd0`; a card already in at startup will not run) → wait for the `DONE.txt` the script writes last → remove → `car_card.py verify` at the desk. None of this needs an engineering menu. Sources disagree on the key combinations; see [the risk assessment](docs/car-test-risk-assessment.md#engineering-menus).
 
 > [!CAUTION]
 > A full dump pulls **secrets**: VIN, Wi-Fi/Bluetooth keys, Audi Connect credentials, SIM and MAC addresses all live in that flash. The toolkit's "Check card" tab flags those files and can strip them. **Never commit a raw dump or an unredacted `system-info` report to this repository** (see [Ground rules](#ground-rules)). Firmware **flashing** — a different set of tools (`repack_ifs.py` → `verify_ifs.py` → `mu_crc_patcher.py`) — is where bricking lives; stay away from it until a spare unit and a tested recovery card exist.
@@ -121,7 +121,7 @@ The toolkit has no one-click "image the whole flash to SD" module; its dump modu
 | [docs/dsp-load-and-recovery.md](docs/dsp-load-and-recovery.md) | Getting code onto the DSP while writing nothing persistent |
 | [docs/car-test-risk-assessment.md](docs/car-test-risk-assessment.md) | Risks, failsafe and go/no-go gates for testing in a car |
 | [docs/backup-and-recovery.md](docs/backup-and-recovery.md) | Full flash backup, and what it would take to restore a unit that will not start |
-| [card/](card/), [tools/car_card.py](tools/car_card.py) | Read-only SD cards, one for the decoder files and one for a full flash backup: build, check, verify (not yet run on a car) |
+| [card/](card/), [tools/car_card.py](tools/car_card.py) | Read-only SD cards — decoder-file copy, full raw-flash backup, full filesystem extraction: build, check, verify. Run on the target car 2026-12-30 (copy + full dump succeeded) |
 | [tools/make_test_clips.py](tools/make_test_clips.py) | Six clips that show which H.264 features the factory decoder accepts |
 | [docs/validation.md](docs/validation.md) | What the decoder validation has and has not proven |
 | [docs/compatibility-matrix.md](docs/compatibility-matrix.md) | P0614_2 vs P1001, unknowns marked; TI simulator route |
