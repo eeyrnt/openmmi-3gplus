@@ -150,4 +150,8 @@ OSSL_BIN="$OSSL/bin/openssl"
 "$CC" $CFLAGS "$HERE/app.c" "$HERE/test_app.c" -o "$OUT/t_app"
 "$OUT/t_app"
 
+# 10. SPS profile-gate swap shim (pure, no deps).
+"$CC" $CFLAGS "$HERE/sps_gate.c" "$HERE/test_sps_gate.c" -o "$OUT/t_sps_gate"
+"$OUT/t_sps_gate"
+
 echo "all cpl tests passed"
