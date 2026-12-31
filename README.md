@@ -169,3 +169,5 @@ Apple, CarPlay, Audi and BMW are trademarks of their owners. This project is not
 ## Licence
 
 [GPL-3.0](LICENSE) for the original text and code in this repository. No third-party source code is included.
+
+**Intent (not a licence term):** this project is free for everyone and built in a non-commercial spirit — please don't sell it or build a paid product on it. GPL-3.0 already backs that up: anyone who distributes this code, for money or not, must pass on the complete source under GPL-3.0 and may not stop others from sharing it freely, so no one can take it closed and profit from it. It is licensed GPL-3.0 (not a non-commercial licence) because it is built on GPL-3.0 upstreams, which GPL requires us to keep under the same terms. If you paid for this software, you were overcharged for something that is free.

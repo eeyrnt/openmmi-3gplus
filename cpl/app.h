@@ -2,13 +2,22 @@
  * CarPlay lifecycle policy: when a session starts, and the ordered acquire and
  * release of display/audio/input around it, behind an abstract backend seam.
  * Faithful port of the DiPlay-lineage cp_app (johnsonliu51/audi-mmi3g-research,
- * r11/port/native/include/cp_app.h), only the include guard differs. The real
- * K0742 source-event and resource adapters remain on-car platform work. */
+ * r11/port/native/include/cp_app.h); the include guard differs, and we add the
+ * CP_APP_QUIET resource below (our extension, not upstream). The real K0742
+ * source-event and resource adapters remain on-car platform work. */
 #ifndef CPL_APP_H
 #define CPL_APP_H
 #include <stdint.h>
 enum cp_app_state { CP_APP_IDLE,CP_APP_WAIT_PHONE,CP_APP_STARTING,CP_APP_ACTIVE,CP_APP_BLOCKED,CP_APP_FAULT };
-enum cp_app_resource { CP_APP_DISPLAY=1,CP_APP_AUDIO=2,CP_APP_INPUT=4 };
+/* CP_APP_QUIET (our addition): "quiet mode" -- while CarPlay is active, the
+ * backend suspends the MMI's own heavy consumers (Google Earth nav rendering,
+ * online traffic/connected services) to free CPU and cut lag spikes, then
+ * restores them on release. It is acquired first and released last, so the OEM
+ * services come back only after CarPlay has fully let go; a failed restore is
+ * fatal (FAULT), never a silently degraded MMI. The backend decides what to
+ * quiet; one that quiets nothing returns 0. Never quiet the reversing camera,
+ * the speed signal or the cluster. */
+enum cp_app_resource { CP_APP_DISPLAY=1,CP_APP_AUDIO=2,CP_APP_INPUT=4,CP_APP_QUIET=8 };
 /* Backend operations are serialized, bounded, non-reentrant. Acquire must
  * either succeed completely or leave no ownership. Release failure is fatal.
  * start prepares a session without replacing the original iPod surface.

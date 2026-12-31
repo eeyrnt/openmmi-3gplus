@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * See app.h. AMI -> CarPlay lifecycle policy.
  * Faithful port of the DiPlay-lineage cp_app (johnsonliu51/audi-mmi3g-research,
- * r11/port/native/src/app.c); only the include path differs from the reference,
- * the state machine is untouched. Actual K0742 source-event and resource
+ * r11/port/native/src/app.c). The state machine follows the reference; our only
+ * change is the CP_APP_QUIET resource (see app.h), acquired first and released
+ * last through the existing ordered seam. Actual K0742 source-event and resource
  * adapters remain on-car platform work. */
 #include "app.h"
 #include <string.h>
@@ -10,14 +11,16 @@ static int clock_ok(struct cp_app *a,uint64_t now)
 { if (!a || now<a->last) return -1;a->last=now;return 0; }
 static int unwind(struct cp_app *a)
 {
-    static const enum cp_app_resource order[]={CP_APP_INPUT,CP_APP_AUDIO,CP_APP_DISPLAY};
+    /* Release surfaces in reverse, then un-quiet last: the OEM services (nav,
+     * traffic) come back only once CarPlay has let go of every surface. */
+    static const enum cp_app_resource order[]={CP_APP_INPUT,CP_APP_AUDIO,CP_APP_DISPLAY,CP_APP_QUIET};
     unsigned i;int failed=0;
     /* Stop media first, so nothing can use a surface after release. */
     if (a->session && a->backend.stop(a->backend.context,a->generation)) {
         a->state=CP_APP_FAULT;return -1;
     }
     a->session=0;
-    for (i=0;i<3;++i) if (a->resources&order[i]) {
+    for (i=0;i<4;++i) if (a->resources&order[i]) {
         if (a->backend.release(a->backend.context,order[i])) failed=1;
         else a->resources&=~(unsigned)order[i];
     }
@@ -56,10 +59,12 @@ int cp_app_authenticated(struct cp_app *a,uint32_t generation,uint64_t now)
 { int rc=pending(a,generation,now);if (rc) return rc;a->authenticated=1;return 0; }
 int cp_app_first_frame(struct cp_app *a,uint32_t generation,uint64_t now)
 {
-    static const enum cp_app_resource order[]={CP_APP_DISPLAY,CP_APP_AUDIO,CP_APP_INPUT};
+    /* Quiet the MMI's own heavy consumers first (free CPU before we pull and
+     * promote frames), then take display, audio, input. */
+    static const enum cp_app_resource order[]={CP_APP_QUIET,CP_APP_DISPLAY,CP_APP_AUDIO,CP_APP_INPUT};
     unsigned i;int rc=pending(a,generation,now);if (rc) return rc;
     if (!a->authenticated) return -1;
-    for (i=0;i<3;++i) {
+    for (i=0;i<4;++i) {
         if (a->backend.acquire(a->backend.context,order[i])) goto failed;
         a->resources|=order[i];
     }

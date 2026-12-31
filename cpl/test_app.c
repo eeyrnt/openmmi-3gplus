@@ -18,7 +18,7 @@ struct mock {
 static void rec(struct mock *m, const char *tok)
 { assert(m->n < 64); strncpy(m->log[m->n], tok, sizeof(m->log[0]) - 1); m->log[m->n][sizeof(m->log[0]) - 1] = 0; ++m->n; }
 static char rchar(enum cp_app_resource r)
-{ return r == CP_APP_DISPLAY ? 'D' : r == CP_APP_AUDIO ? 'A' : 'I'; }
+{ return r == CP_APP_DISPLAY ? 'D' : r == CP_APP_AUDIO ? 'A' : r == CP_APP_INPUT ? 'I' : 'Q'; }
 
 static int m_start(void *c, uint32_t g)   { (void)g; struct mock *m = c; rec(m, "start");  return m->fail_start ? -1 : 0; }
 static int m_stop(void *c, uint32_t g)    { (void)g; struct mock *m = c; rec(m, "stop");   return m->fail_stop ? -1 : 0; }
@@ -42,8 +42,8 @@ static void expect_log(struct mock *m, unsigned from, const char *const *want, u
 }
 
 /* Full happy path to ACTIVE, then phone unplug tears the session down. Proves
- * the acquire order (display, audio, input) and the teardown order (stop, then
- * release input, audio, display). */
+ * the acquire order (quiet, display, audio, input) and the teardown order (stop,
+ * then release input, audio, display, and un-quiet last). */
 static void test_happy_and_teardown(void)
 {
     struct mock m; struct cp_app a; struct cp_app_backend b;
@@ -54,10 +54,10 @@ static void test_happy_and_teardown(void)
     { const char *w[] = {"start"}; expect_log(&m, 0, w, 1); }
     assert(cp_app_authenticated(&a, 1, 103) == 0 && a.authenticated);
     assert(cp_app_first_frame(&a, 1, 104) == 0 && a.state == CP_APP_ACTIVE && a.frame_ready);
-    { const char *w[] = {"a:D", "a:A", "a:I", "promo"}; expect_log(&m, 1, w, 4); }
-    /* phone goes away: session must stop, surfaces release in reverse */
+    { const char *w[] = {"a:Q", "a:D", "a:A", "a:I", "promo"}; expect_log(&m, 1, w, 5); }
+    /* phone goes away: session must stop, surfaces release in reverse, un-quiet last */
     assert(cp_app_phone(&a, 0, 105) == 0 && a.state == CP_APP_WAIT_PHONE);
-    { const char *w[] = {"stop", "r:I", "r:A", "r:D"}; expect_log(&m, 5, w, 4); }
+    { const char *w[] = {"stop", "r:I", "r:A", "r:D", "r:Q"}; expect_log(&m, 6, w, 5); }
     assert(a.resources == 0 && !a.authenticated && !a.frame_ready);
 }
 

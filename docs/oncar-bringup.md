@@ -88,6 +88,21 @@ unverified by anyone public**, so piece 4 is the genuinely unproven one.
    `cp_app`'s backend seam (`start`/`stop`/`acquire`/`release`/`promote`) to the
    real USB/TLS/decoder/resource managers.
 
+**Quiet mode (performance).** While CarPlay is active, the MMI's own heavy
+consumers — the Google Earth navigation map, online traffic / Audi connect and
+other connected services — compete for the SH7785 CPU and memory. MMI-3G-Plus-
+reloaded saw Google Earth alone take ~10% of the processor and cause lag spikes,
+and switched it off (see [carplay-file-map.md §5](carplay-file-map.md#5-prior-art-android-auto-already-runs-on-this-exact-unit)).
+We do the same, but reversibly: `cpl/app.c` acquires a `CP_APP_QUIET` resource
+**first** (so the CPU is freed before frames are pulled and promoted) and
+releases it **last** (the OEM services return only after CarPlay lets go of
+every surface); a failed restore is a FAULT, never a silently degraded MMI. The
+backend's `acquire`/`release(CP_APP_QUIET)` is where the on-car suspend/restore
+goes; a backend that quiets nothing just returns 0. This frees **CPU** (helps the
+transport path and any software decode and cuts stutter), not the **DM642 DSP**,
+which the nav never used. Never quiet the reversing camera, the speed signal or
+the instrument cluster.
+
 ## 3. Build for the unit
 
 The host build (`cpl/test.sh`) uses the Mac toolchain and is only for the self
