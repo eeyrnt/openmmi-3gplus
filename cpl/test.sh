@@ -146,4 +146,63 @@ OSSL_BIN="$OSSL/bin/openssl"
 "$OSSL_BIN" crl2pkcs7 -nocrl -certfile "$OUT/der_cert.pem" -outform DER -out "$OUT/der_certs.p7b" 2>/dev/null
 "$OUT/t_airplay_der" "$OUT/der_certs.p7b" "$OUT/der_cert.der"
 
+# 9. CarPlay lifecycle policy (pure state machine, mock backend, no deps).
+"$CC" $CFLAGS "$HERE/app.c" "$HERE/test_app.c" -o "$OUT/t_app"
+"$OUT/t_app"
+
+# 10. SPS profile-gate swap shim (pure, no deps).
+"$CC" $CFLAGS "$HERE/sps_gate.c" "$HERE/test_sps_gate.c" -o "$OUT/t_sps_gate"
+"$OUT/t_sps_gate"
+
+# 11. CarPlay screen-stream video pipeline (pure; links sps_gate for SPS dims).
+"$CC" $CFLAGS "$HERE/airplay_video.c" "$HERE/sps_gate.c" "$HERE/test_airplay_video.c" -o "$OUT/t_airplay_video"
+"$OUT/t_airplay_video"
+
+# 12. Video glue: screen-frame decrypt adapter + first-frame lifecycle bridge
+#     (Monocypher for the AEAD; links app.c for cp_app_first_frame).
+"$CC" $CFLAGS "$HERE/airplay_video_glue.c" "$HERE/app.c" \
+    "$HERE/vendor/monocypher/monocypher.c" "$HERE/test_airplay_video_glue.c" \
+    -o "$OUT/t_av_glue"
+"$OUT/t_av_glue"
+
+# 13. CarPlay audio RTP receiver (pure; reorder window, no deps).
+"$CC" $CFLAGS "$HERE/airplay_audio.c" "$HERE/test_airplay_audio.c" -o "$OUT/t_airplay_audio"
+"$OUT/t_airplay_audio"
+
+# 14. Session coordinator: wires video + audio + mic + lifecycle per SETUP
+#     (links all media modules, app.c, and Monocypher for the screen cipher).
+"$CC" $CFLAGS "$HERE/airplay_session.c" "$HERE/airplay_video.c" "$HERE/airplay_audio.c" \
+    "$HERE/airplay_video_glue.c" "$HERE/sps_gate.c" "$HERE/app.c" \
+    "$HERE/vendor/monocypher/monocypher.c" "$HERE/test_airplay_session.c" \
+    -o "$OUT/t_session"
+"$OUT/t_session"
+
+# 15. FFmpeg decoder backend: H.264 High + AAC through the cp_video/audio sinks.
+#      Host/dev decoder only (the car path is the DM642 port); optional -- needs
+#      libavcodec + the ffmpeg CLI. SKIP if either is absent, don't fail the suite.
+if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists libavcodec libavutil 2>/dev/null; then
+    "$CC" $CFLAGS $(pkg-config --cflags libavcodec libavutil) \
+        "$HERE/decode_ffmpeg.c" "$HERE/test_decode_ffmpeg.c" \
+        $(pkg-config --libs libavcodec libavutil) -lm -o "$OUT/t_decode_ffmpeg"
+    "$OUT/t_decode_ffmpeg"
+else
+    echo "decode_ffmpeg: SKIP (libavcodec not found via pkg-config)"
+fi
+
+# 16. FFmpeg decoder wired into the session: real H.264 High + AAC driven END TO
+#      END through cp_session's feed API (video as encrypted stream-110 screen
+#      messages, audio as AAC/RTP) into the libavcodec sinks. Host/dev only; same
+#      libavcodec + ffmpeg CLI gate as step 15. SKIP if either is absent.
+if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists libavcodec libavutil 2>/dev/null; then
+    "$CC" $CFLAGS $(pkg-config --cflags libavcodec libavutil) \
+        "$HERE/airplay_session.c" "$HERE/airplay_video.c" "$HERE/airplay_audio.c" \
+        "$HERE/airplay_video_glue.c" "$HERE/sps_gate.c" "$HERE/app.c" \
+        "$HERE/vendor/monocypher/monocypher.c" \
+        "$HERE/decode_ffmpeg.c" "$HERE/test_ffmpeg_session.c" \
+        $(pkg-config --libs libavcodec libavutil) -lm -o "$OUT/t_ffmpeg_session"
+    "$OUT/t_ffmpeg_session"
+else
+    echo "ffmpeg_session: SKIP (libavcodec not found via pkg-config)"
+fi
+
 echo "all cpl tests passed"

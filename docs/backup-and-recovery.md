@@ -36,7 +36,7 @@ Field notes from the 30 December run and from preparing the probe card afterward
 
 | Question | Answer |
 |---|---|
-| Can we copy the whole flash chip from the car? | Probably. The unit exposes it as one 128 MB device, `/dev/fs0` [1]. Whether a card script can read it on P0614_2 is Unknown |
+| Can we copy the whole flash chip from the car? | **Yes — done.** The unit exposes it as one 128 MB device, `/dev/fs0` [1]; the backup card read it on P0614_2 on 30 December and `verify` passed |
 | Can the unit boot from the backup on an SD card? | No route found. Card scripts need the MMI's normal software to be running already [2] |
 | Does it have a built-in second system? | Yes. A small emergency system sits in its own area of flash [2][3] |
 | Does that system repair the unit by itself? | Do not count on it. On a 3G High with a damaged main system it did nothing and shut down after about a minute [2] |
@@ -46,7 +46,7 @@ So the backup is worth having, but **a backup alone is not a failsafe**. It beco
 
 ## What is on the flash chip
 
-Start addresses up to `efs-system` agree between two sources [3][4]. They are not yet confirmed on P0614_2; the first backup will show whether the two boot images are where we expect.
+Start addresses up to `efs-system` agree between two sources [3][4]. The 30 December backup bore this out on P0614_2: `verify` found complete QNX boot images at the `ifs-emg` and `ifs-root` addresses below. The restore-side addresses are still unproven (see Step 3).
 
 | Area | Start | What it is | Can we restore it? |
 |---|---|---|---|
