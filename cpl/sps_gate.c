@@ -245,3 +245,62 @@ int sps_gate_rewrite(const uint8_t *nal, int nal_len, uint8_t *out, int out_cap)
  * (numeric check only) but the factory DPB sizing from L3 could under-allocate —
  * our decoder uses the real SPS, so only factory buffering is at risk. Revisit
  * if a >L3 resolution is ever negotiated. */
+
+/* ---------------- geometry (shares the reader above) ---------------- */
+int sps_gate_dims(const uint8_t *nal, int nal_len, int *width, int *height)
+{
+    uint8_t rbsp[SPS_GATE_MAX_NAL];
+    rd_t r; int rlen;
+    uint32_t profile, cf = 1u, csp = 0u, poc, npoc = 0u, i;
+    uint32_t wmb, hmb, fmo, crop, cl = 0u, cr = 0u, ct = 0u, cb = 0u;
+    int cat, subW, subH, cropX, cropY, w, h;
+
+    if (!nal || nal_len < 4) return SPS_GATE_EPARSE;
+    if ((nal[0] & 0x1f) != 7) return SPS_GATE_EPARSE;
+    rlen = nal_to_rbsp(nal, nal_len, rbsp, (int)sizeof rbsp);
+    if (rlen <= 0) return rlen;
+    rd_init(&r, rbsp, (uint32_t)rlen);
+
+    profile = rd_u(&r, 8u); rd_u(&r, 8u); rd_u(&r, 8u);
+    rd_ue(&r);                               /* sps_id */
+    if (profile == 100u || profile == 110u || profile == 122u || profile == 244u) {
+        cf = rd_ue(&r);
+        if (cf == 3u) csp = rd1(&r);
+        rd_ue(&r); rd_ue(&r); rd1(&r);       /* bit_depth_luma/chroma, qpprime */
+        if (rd1(&r)) skip_scaling_matrices(&r, (cf == 3u) ? 6 : 2);
+    }
+    rd_ue(&r);                               /* log2_max_frame_num_minus4 */
+    poc = rd_ue(&r);
+    if (poc == 0u) {
+        rd_ue(&r);
+    } else if (poc == 1u) {
+        rd1(&r); rd_se(&r); rd_se(&r); npoc = rd_ue(&r);
+        if (r.err || npoc > 255u) return SPS_GATE_EPARSE;
+        for (i = 0u; i < npoc; i++) rd_se(&r);
+    } else if (poc != 2u) {
+        return SPS_GATE_EPARSE;
+    }
+    rd_ue(&r);                               /* max_num_ref_frames */
+    rd1(&r);                                 /* gaps_in_frame_num_value_allowed */
+    wmb = rd_ue(&r);                          /* pic_width_in_mbs_minus1 */
+    hmb = rd_ue(&r);                          /* pic_height_in_map_units_minus1 */
+    fmo = rd1(&r);                            /* frame_mbs_only_flag */
+    if (!fmo) rd1(&r);                        /* mb_adaptive_frame_field_flag */
+    rd1(&r);                                 /* direct_8x8_inference_flag */
+    crop = rd1(&r);                           /* frame_cropping_flag */
+    if (crop) { cl = rd_ue(&r); cr = rd_ue(&r); ct = rd_ue(&r); cb = rd_ue(&r); }
+    if (r.err) return SPS_GATE_EPARSE;
+
+    cat = csp ? 0 : (int)cf;                 /* ChromaArrayType */
+    if (cat == 1) { subW = 2; subH = 2; }    /* 4:2:0 */
+    else if (cat == 2) { subW = 2; subH = 1; } /* 4:2:2 */
+    else { subW = 1; subH = 1; }             /* 0 (mono/separate) or 3 (4:4:4) */
+    cropX = (cat == 0) ? 1 : subW;
+    cropY = ((cat == 0) ? 1 : subH) * (2 - (int)fmo);
+    w = (int)(wmb + 1u) * 16 - cropX * (int)(cl + cr);
+    h = (int)((2u - fmo) * (hmb + 1u)) * 16 - cropY * (int)(ct + cb);
+    if (w <= 0 || h <= 0) return SPS_GATE_EPARSE;
+    if (width)  *width  = w;
+    if (height) *height = h;
+    return 0;
+}

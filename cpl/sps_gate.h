@@ -47,6 +47,11 @@ int sps_gate_real(int sps_id, const uint8_t **nal);
  * Returns 0..31 or a negative SPS_GATE_* code. */
 int sps_gate_id(const uint8_t *nal, int nal_len);
 
+/* Compute display width/height in luma samples (frame cropping applied) from
+ * an SPS NAL, reusing the same parser as sps_gate_rewrite. Either pointer may
+ * be NULL. Returns 0 on success or a negative SPS_GATE_* code. */
+int sps_gate_dims(const uint8_t *nal, int nal_len, int *width, int *height);
+
 /* Drop every stashed SPS (e.g. on session restart). */
 void sps_gate_reset(void);
 

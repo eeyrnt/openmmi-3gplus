@@ -49,12 +49,13 @@ LIB := libcpl.a
 #  no OpenSSL headers to compile, only -ldl at the final link.)
 CORE_SRCS := \
     airplay_control_cipher.c airplay_der.c airplay_pairing.c airplay_rtsp.c \
+    airplay_audio.c airplay_session.c airplay_video.c airplay_video_glue.c \
     app.c bplist.c \
     iap2_accessory.c iap2_auth.c iap2_client.c iap2_link.c iap2_link_packet.c \
     iap2_messages.c iap2_wire.c \
     lockdown_client.c lockdown_frame.c lockdown_mux.c lockdown_pairing.c \
     lockdown_plist.c \
-    ncm.c usbmux_conn.c usbmux_frame.c \
+    ncm.c sps_gate.c usbmux_conn.c usbmux_frame.c \
     vendor/monocypher/monocypher.c vendor/monocypher/monocypher-ed25519.c
 
 # Need an OpenSSL-compatible libcrypto at compile time (and at link).

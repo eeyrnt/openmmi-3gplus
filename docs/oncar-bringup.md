@@ -33,6 +33,10 @@ with a throwaway identity — no real Apple material, no secrets in the repo:
 | AirPlay session | `airplay_rtsp` | RTSP/HTTP request framing + responses, pipelining, hardening |
 | MFi cert parsing (no OpenSSL) | `airplay_der` | P7B leaf extraction + ECDSA→raw against a real cert |
 | CarPlay lifecycle policy | `app` | session gating, generation + deadline, acquire/teardown ordering vs a mock backend |
+| CarPlay **screen** receive (stream 110) | `airplay_video`, `sps_gate` | 128-byte framing + reassembly, avcC→Annex-B, SPS geometry (800×480), keyframe gate, ForceKeyFrame builder, 4000-msg fuzz |
+| screen decrypt + first-frame bridge | `airplay_video_glue` | ChaCha20-Poly1305 screen cipher (tamper/short reject), first decoded IDR → `cp_app_first_frame` → ACTIVE |
+| CarPlay **audio** (RTP, streams 100/101/102) | `airplay_audio` | RTP depacketize + reorder window, dup/late drop, loss resync, mic uplink (`cp_audio_tx`), 4000-datagram fuzz |
+| CarPlay **session** spine | `airplay_session` | per-stream key derive via provider, receiver wiring per SETUP, byte routing, mic, teardown |
 
 These are pure protocol/crypto in portable C99 (plus dlopen'd libcrypto for SRP
 bignum and vendored Monocypher). They carry no QNX, USB, or hardware assumptions.
@@ -68,7 +72,14 @@ unverified by anyone public**, so piece 4 is the genuinely unproven one.
    folder `mfi_local` reads (git-ignored, never committed). On-car, `airplay_der`
    parses the P7B so OpenSSL is not required. The specialist supplies these.
 4. **Video to the DM642** — feed the AirPlay H.264 elementary stream to the DM642
-   decoder and present it. Per the project decision, CarPlay targets 720×480
+   decoder and present it. The portable half is now **done off-car**: `airplay_video`
+   reassembles stream 110, turns the avcC/frame bodies into decoder-ready Annex-B
+   access units, and `airplay_video_glue` decrypts them and fires the first-frame
+   lifecycle step — all host-tested. What remains on-car is (a) implementing the
+   `cp_video_sink` seam against the real decoder, and (b) confirming, against one
+   live stream-110 capture, the 128-byte header offsets and the screen-frame
+   nonce/AAD/tag layout (each a one-spot fix flagged with `ponytail:` in
+   `airplay_video.c` / `airplay_video_glue.h`). Per the project decision, CarPlay targets 720×480
    anamorphic with some dead space accepted, and **no DSP / io-media patching** —
    reuse the existing decode path. The reference does this by driving the stock
    **MME player via `mmecli`** (a media-store `play_file`; its own OEM trial ran a
@@ -84,9 +95,19 @@ unverified by anyone public**, so piece 4 is the genuinely unproven one.
    The **lifecycle policy** half of this is now done off-car: `cpl/app.c` (port of
    the reference `app.c`) governs when a session may start and the ordered
    acquire/teardown of the display/audio/input surfaces, host-tested against a
-   mock backend. What stays on-car is the protocol sequencing above plus wiring
-   `cp_app`'s backend seam (`start`/`stop`/`acquire`/`release`/`promote`) to the
-   real USB/TLS/decoder/resource managers.
+   mock backend. The **media coordinator** half is now done off-car too:
+   `cpl/airplay_session.c` takes each stream the RTSP layer negotiates at SETUP,
+   derives its key through a provider callback (wired on-car to
+   `cp_pairing_stream_key`), instantiates the matching receiver (video / audio /
+   mic uplink), routes bytes to it, and drives the first-frame bridge — host-tested
+   with mock keys, sinks and clock. What stays on-car is: wiring `cp_app`'s backend
+   seam (`start`/`stop`/`acquire`/`release`/`promote`) to the real
+   USB/TLS/decoder/resource managers; **parsing the SETUP plist** into the
+   `(stream_type, connection_id, codec, rate, channels)` arguments `cp_session_open_stream`
+   takes (the field mapping needs a capture to pin down); opening the real sockets
+   (TCP 110, UDP 100/101/102) and pumping them into `cp_session_feed_video` /
+   `cp_session_feed_audio`; and forwarding `cp_session_take_keyframe_request` on the
+   command channel.
 
 **Quiet mode (performance).** While CarPlay is active, the MMI's own heavy
 consumers — the Google Earth navigation map, online traffic / Audi connect and
@@ -149,8 +170,11 @@ the link line.
      reaches TLS.
    - iAP2 identify + MFi auth → AA03 success.
    - AirPlay pair-verify → Control keys derived; control cipher frames flow.
-   - RTSP session → SETUP/RECORD; first H.264 frames reach the DM642.
+   - RTSP session → SETUP/RECORD; `cp_session_open_stream` opens 110 + the audio
+     streams; first H.264 frames reach the DM642, first RTP audio reaches the sink.
    - Picture on the panel at 720×480 anamorphic; touch/knob events return.
+   - Audio plays (media on 102, prompts on 101); Siri/call audio in **and** the
+     mic uplink out on 100.
 
 ## 5. What is verified vs. pending — be honest with yourself here
 
